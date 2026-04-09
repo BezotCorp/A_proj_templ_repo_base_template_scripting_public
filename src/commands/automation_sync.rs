@@ -7,10 +7,7 @@ use crate::{
         CommandArgs, GitCli, GitHubCli, PrSyncApply, PrSyncContext, PrSyncPlan, ReferenceInput,
         ReferenceKind, ReferenceNumber,
     },
-    defaults::{
-        DEFAULT_BRANCH, DEFAULT_DEVELOPMENT_BRANCH, FLAG_SOURCE_BRANCH, FLAG_SYNC_BRANCH,
-        FLAG_TARGET_BRANCH,
-    },
+    defaults,
 };
 
 pub(crate) struct AutomationSync {
@@ -99,23 +96,25 @@ impl AutomationSync {
 
     fn resolve_source_branch(&self) -> &str {
         self.args
-            .extract_flag_value_or(FLAG_SOURCE_BRANCH, DEFAULT_BRANCH)
+            .extract_flag_value_or(defaults::FLAG_SOURCE_BRANCH, defaults::DEFAULT_BRANCH)
     }
 
     fn resolve_target_branch(&self) -> &str {
-        self.args
-            .extract_flag_value_or(FLAG_TARGET_BRANCH, DEFAULT_DEVELOPMENT_BRANCH)
+        self.args.extract_flag_value_or(
+            defaults::FLAG_TARGET_BRANCH,
+            defaults::DEFAULT_DEVELOPMENT_BRANCH,
+        )
     }
 
     fn resolve_sync_branch(&self) -> &str {
         self.args
-            .extract_flag_value_or(FLAG_SYNC_BRANCH, "sync/main-into-dev")
+            .extract_flag_value_or(defaults::FLAG_SYNC_BRANCH, defaults::SYNC_MAIN_INTO_DEV)
     }
 
     fn resolve_pr_number(&self, repo: &str) -> Result<ReferenceNumber, String> {
         let reference = self
             .args
-            .extract_reference_number("--pr-number", Some(ReferenceKind::PullRequest))
+            .extract_reference_number(defaults::FLAG_PR_NUMBER, Some(ReferenceKind::PullRequest))
             .or_else(|| {
                 env::var("PR_NUMBER")
                     .ok()
@@ -247,7 +246,7 @@ impl AutomationSync {
     }
 
     fn write_github_env(&self, key: &str, value: &str) -> Result<(), String> {
-        match env::var("GITHUB_ENV") {
+        match env::var(defaults::KEY_GITHUB_ENV) {
             Ok(path) => {
                 let mut file = OpenOptions::new()
                     .append(true)

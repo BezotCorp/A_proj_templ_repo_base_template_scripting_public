@@ -14,17 +14,7 @@ impl PrSyncEngine {
         context: &PrSyncContext,
         git: &GitCli,
     ) -> Result<PrSyncPlan, String> {
-        let commit_messages = context
-            .commits
-            .iter()
-            .map(|commit| commit.message.clone())
-            .collect::<Vec<_>>();
-        let payload = format!(
-            "{}\n{}\n{}",
-            context.title,
-            context.body,
-            commit_messages.join("\n")
-        );
+        let payload = context.payload();
 
         let breaking_change = BreakingChangeAnalysis::analyze(
             git,

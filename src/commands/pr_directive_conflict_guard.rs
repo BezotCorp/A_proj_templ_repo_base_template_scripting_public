@@ -5,7 +5,7 @@ use regex::Regex;
 use crate::{
     commands::{
         CommandArgs, GitCli, GitHubCli, ManagedBodyBlock, PrDirective, PrSyncApply, PrSyncContext,
-        PrSyncPlan, ReferenceText,
+        PrSyncPlan,
     },
     defaults,
 };
@@ -45,22 +45,9 @@ impl PrDirectiveConflictGuard {
 
     pub(crate) fn run(&self) -> Result<(), String> {
         let context = PrSyncContext::collect(&self.args, &self.github, &self.git)?;
-        let payload = ReferenceText::build_payload(&[
-            context.body.as_str(),
-            &context
-                .commits
-                .iter()
-                .map(|commit| commit.message.clone())
-                .collect::<Vec<_>>()
-                .join("\n"),
-        ]);
-        let source_branch_count = self.count_source_branches(
-            &context
-                .commits
-                .iter()
-                .map(|commit| commit.message.clone())
-                .collect::<Vec<_>>(),
-        );
+        let payload = context.body_and_commit_payload();
+        let commit_messages = context.commit_messages_text();
+        let source_branch_count = self.count_source_branches(&commit_messages);
         let report = self.build_report(&payload, source_branch_count);
         let updated_body = self.update_pr_body(&context.body, &report);
         let marker = format!("<!-- directive-conflict-guard:{} -->", context.pr_number);
@@ -98,13 +85,13 @@ impl PrDirectiveConflictGuard {
         Ok(())
     }
 
-    fn count_source_branches(&self, commit_messages: &[String]) -> usize {
+    fn count_source_branches(&self, commit_messages: &str) -> usize {
         let regex = Regex::new(r"(?m)^Merge pull request #[0-9]+ from [^/]+/(.+)$")
             .expect("source branch regex must compile");
-        let text = commit_messages.join("\n");
+        let text = commit_messages;
         let mut branches = HashSet::new();
 
-        for capture in regex.captures_iter(&text) {
+        for capture in regex.captures_iter(text) {
             let value = capture.get(1).map(|m| m.as_str().trim()).unwrap_or("");
             if !value.is_empty() {
                 branches.insert(value.to_string());

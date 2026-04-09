@@ -63,4 +63,31 @@ impl PrSyncContext {
             worktree,
         })
     }
+
+    pub(crate) fn commit_messages_text(&self) -> String {
+        self.commits
+            .iter()
+            .map(|commit| commit.message.as_str())
+            .collect::<Vec<_>>()
+            .join(
+                "
+",
+            )
+    }
+
+    pub(crate) fn payload(&self) -> String {
+        let commit_messages = self.commit_messages_text();
+
+        crate::commands::ReferenceText::build_payload(&[
+            self.title.as_str(),
+            self.body.as_str(),
+            &commit_messages,
+        ])
+    }
+
+    pub(crate) fn body_and_commit_payload(&self) -> String {
+        let commit_messages = self.commit_messages_text();
+
+        crate::commands::ReferenceText::build_payload(&[self.body.as_str(), &commit_messages])
+    }
 }

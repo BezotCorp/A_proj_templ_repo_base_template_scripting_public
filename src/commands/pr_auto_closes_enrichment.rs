@@ -49,16 +49,7 @@ impl PrAutoClosesEnrichment {
             return Ok(());
         }
 
-        let commit_messages = context
-            .commits
-            .iter()
-            .map(|commit| commit.message.clone())
-            .collect::<Vec<_>>();
-        let payload = ReferenceText::build_payload(&[
-            context.title.as_str(),
-            context.body.as_str(),
-            &commit_messages.join("\n"),
-        ]);
+        let payload = context.payload();
 
         let part_of_refs = self.extract_issue_numbers(&payload, ExtractAction::PartOf);
         let closing_refs = self.extract_issue_numbers(&payload, ExtractAction::Closes);

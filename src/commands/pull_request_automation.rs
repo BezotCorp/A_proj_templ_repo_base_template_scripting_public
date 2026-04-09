@@ -55,25 +55,19 @@ impl PullRequestAutomation {
                 .as_string()
         };
 
-        let args = CommandArgs::new(vec![
-            "automation".to_string(),
-            "generate-pr-description".to_string(),
-            "--repo".to_string(),
-            repo.clone(),
-            "--pr".to_string(),
-            pr_number.clone(),
-            "--base".to_string(),
-            base_ref.clone(),
-            "--head".to_string(),
-            head_ref.clone(),
-            "--worktree".to_string(),
+        let context = PrSyncContext::collect_for_pr(
+            &self.github,
+            &self.git,
+            crate::commands::pr_sync_context::PrSyncRefs {
+                repo: repo.clone(),
+                pr_number: pr_number.clone(),
+                origin_branch: head_ref.clone(),
+                target_branch: base_ref.clone(),
+            },
             worktree.to_string(),
-            "--trigger-kind".to_string(),
             "manual".to_string(),
-        ]);
-        let context = PrSyncContext::collect(&args, &self.github, &self.git)?;
-        let plan = PrSyncEngine::build_contract_plan(&context, &self.git)?
-            .with_label_to_add("pull-request");
+        )?;
+        let plan = PrSyncEngine::build_pull_request_automation_plan(&context, &self.git)?;
         PrSyncApply::apply(&self.github, &context, &plan)?;
 
         println!(

@@ -151,7 +151,12 @@ impl PrSyncEngine {
             );
 
             let mut issues = neutralized.keys().cloned().collect::<Vec<_>>();
-            issues.sort_by_key(|issue| issue.trim_start_matches('#').parse::<u64>().unwrap_or(0));
+            issues.sort_by_key(|issue| {
+                issue
+                    .trim_start_matches(defaults::PREFIX_ISSUE_AND_PR)
+                    .parse::<u64>()
+                    .unwrap_or(0)
+            });
 
             for issue in issues {
                 if let Some((action, reason)) = neutralized.get(&issue) {
@@ -187,6 +192,17 @@ How to restore standard auto-close:
 
     pub(crate) fn collect_reopen_issue_numbers(context: &PrSyncContext) -> Vec<ReferenceNumber> {
         Self::extract_issue_numbers(&context.payload(), ExtractAction::Reopen)
+    }
+
+    pub(crate) fn build_pull_request_automation_plan(
+        context: &PrSyncContext,
+        git: &GitCli,
+    ) -> Result<PrSyncPlan, String> {
+        Self::build_contract_plan(context, git).map(|plan| plan.with_label_to_add("pull-request"))
+    }
+
+    pub(crate) fn build_sync_pull_request_label_plan() -> PrSyncPlan {
+        PrSyncPlan::new().with_labels_to_add(["automation", "pull-request"])
     }
 
     pub(crate) fn build_contract_plan(
@@ -436,8 +452,8 @@ How to restore standard auto-close:
                 "Documentation"
             } else if file.ends_with(".sh") || file.starts_with("scripts/") {
                 "Shell"
-            } else if file == "Cargo.toml"
-                || file == "Cargo.lock"
+            } else if file == defaults::RUST_CARGO_TOML
+                || file == defaults::RUST_CARGO_LOCK
                 || file.starts_with(".cargo/")
                 || file.ends_with("/Cargo.toml")
                 || file.ends_with("/Cargo.lock")

@@ -34,6 +34,16 @@ impl PrSyncPlan {
         self
     }
 
+    pub(crate) fn with_labels_to_add<I, S>(mut self, labels: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.labels_to_add
+            .extend(labels.into_iter().map(Into::into));
+        self
+    }
+
     pub(crate) fn with_comment_upsert(mut self, marker: String, body: String) -> Self {
         self.comments_to_upsert
             .push(PrSyncCommentUpsert { marker, body });

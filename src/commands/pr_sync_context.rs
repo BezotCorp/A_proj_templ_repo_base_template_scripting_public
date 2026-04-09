@@ -58,17 +58,13 @@ impl PrSyncContext {
         })
     }
 
-    pub(crate) fn collect(
-        args: &CommandArgs,
+    pub(crate) fn collect_for_pr(
         github: &GitHubCli,
         git: &GitCli,
+        refs: PrSyncRefs,
+        worktree: String,
+        trigger_kind: String,
     ) -> Result<Self, String> {
-        let refs = Self::resolve_refs(args, github)?;
-        let worktree = args.extract_flag_value_or("--worktree", ".").to_string();
-        let trigger_kind = args
-            .extract_flag_value_or("--trigger-kind", "manual")
-            .to_string();
-
         let _ = git.fetch_branches(&worktree, &refs.target_branch, &refs.origin_branch);
 
         let title = github.read_pull_request_field(&refs.repo, &refs.pr_number, "title")?;
@@ -90,6 +86,45 @@ impl PrSyncContext {
             commits,
             worktree,
         })
+    }
+
+    pub(crate) fn collect_for_existing_pr(
+        github: &GitHubCli,
+        git: &GitCli,
+        repo: String,
+        pr_number: String,
+        worktree: String,
+        trigger_kind: String,
+    ) -> Result<Self, String> {
+        let target_branch = github.read_pull_request_field(&repo, &pr_number, "baseRefName")?;
+        let origin_branch = github.read_pull_request_field(&repo, &pr_number, "headRefName")?;
+
+        Self::collect_for_pr(
+            github,
+            git,
+            PrSyncRefs {
+                repo,
+                pr_number,
+                origin_branch,
+                target_branch,
+            },
+            worktree,
+            trigger_kind,
+        )
+    }
+
+    pub(crate) fn collect(
+        args: &CommandArgs,
+        github: &GitHubCli,
+        git: &GitCli,
+    ) -> Result<Self, String> {
+        let refs = Self::resolve_refs(args, github)?;
+        let worktree = args.extract_flag_value_or("--worktree", ".").to_string();
+        let trigger_kind = args
+            .extract_flag_value_or("--trigger-kind", "manual")
+            .to_string();
+
+        Self::collect_for_pr(github, git, refs, worktree, trigger_kind)
     }
 
     pub(crate) fn commit_messages_text(&self) -> String {

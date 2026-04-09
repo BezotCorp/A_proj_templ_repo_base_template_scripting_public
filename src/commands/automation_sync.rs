@@ -4,7 +4,7 @@ use std::io::Write;
 
 use crate::{
     commands::{
-        CommandArgs, GitCli, GitHubCli, PrSyncApply, PrSyncContext, PrSyncPlan, ReferenceInput,
+        CommandArgs, GitCli, GitHubCli, PrSyncApply, PrSyncContext, PrSyncEngine, ReferenceInput,
         ReferenceKind, ReferenceNumber,
     },
     defaults,
@@ -213,20 +213,15 @@ impl AutomationSync {
     }
 
     fn apply_sync_pull_request_labels(&self, repo: &str, pr_number: &str) -> Result<(), String> {
-        let args = CommandArgs::new(vec![
-            "automation".to_string(),
-            "sync-pull-request".to_string(),
-            "--repo".to_string(),
+        let context = PrSyncContext::collect_for_existing_pr(
+            &self.github,
+            &self.git,
             repo.to_string(),
-            "--pr".to_string(),
             pr_number.to_string(),
-            "--trigger-kind".to_string(),
+            ".".to_string(),
             "manual".to_string(),
-        ]);
-        let context = PrSyncContext::collect(&args, &self.github, &self.git)?;
-        let plan = PrSyncPlan::new()
-            .with_label_to_add("automation")
-            .with_label_to_add("pull-request");
+        )?;
+        let plan = PrSyncEngine::build_sync_pull_request_label_plan();
         PrSyncApply::apply(&self.github, &context, &plan)
     }
 

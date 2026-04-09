@@ -44,15 +44,16 @@ impl PrClosureNeutralizer {
 
         for (pr_number, pr_body) in pr_rows {
             if references_issue_in_closure_line(&pr_body, &issue_key)? {
-                let reevaluate_args = CommandArgs::new(vec![
-                    "automation".to_string(),
-                    "closure-neutralizer".to_string(),
-                    "--pr".to_string(),
-                    pr_number.clone(),
-                    "--repo".to_string(),
+                let context = PrSyncContext::collect_for_existing_pr(
+                    &self.github,
+                    &self.git,
                     repo.clone(),
-                ]);
-                Self::new(reevaluate_args).run()?;
+                    pr_number.clone(),
+                    ".".to_string(),
+                    "manual".to_string(),
+                )?;
+                let plan = PrSyncEngine::build_closure_neutralizer_plan(&context, &self.github)?;
+                PrSyncApply::apply(&self.github, &context, &plan)?;
                 evaluated_count += 1;
             }
         }

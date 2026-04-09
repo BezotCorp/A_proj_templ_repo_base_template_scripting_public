@@ -7,7 +7,7 @@ use crate::{
         CommandArgs, GitCli, GitHubCli, PrSyncApply, PrSyncContext, PrSyncPlan, ReferenceInput,
         ReferenceKind, ReferenceNumber,
     },
-    defaults::{default_branch, default_development_branch},
+    defaults::{DEFAULT_BRANCH, DEFAULT_DEVELOPMENT_BRANCH},
 };
 
 pub(crate) struct AutomationSync {
@@ -29,7 +29,7 @@ impl AutomationSync {
         let repo = self.args.resolve_repo()?;
         let source_branch = self
             .args
-            .extract_flag_value_or("--source-branch", &default_branch());
+            .extract_flag_value_or("--source-branch", DEFAULT_BRANCH);
         let sync_branch = self
             .args
             .extract_flag_value_or("--sync-branch", "sync/main-into-dev");
@@ -50,10 +50,10 @@ impl AutomationSync {
         let repo = self.args.resolve_repo()?;
         let source_branch = self
             .args
-            .extract_flag_value_or("--source-branch", &default_branch());
+            .extract_flag_value_or("--source-branch", DEFAULT_BRANCH);
         let target_branch = self
             .args
-            .extract_flag_value_or("--target-branch", &default_development_branch());
+            .extract_flag_value_or("--target-branch", DEFAULT_DEVELOPMENT_BRANCH);
         let sync_branch = self
             .args
             .extract_flag_value_or("--sync-branch", "sync/main-into-dev");

@@ -1,7 +1,2 @@
-pub(crate) fn default_branch() -> String {
-    "main".to_string()
-}
-
-pub(crate) fn default_development_branch() -> String {
-    "dev".to_string()
-}
+pub(crate) const DEFAULT_BRANCH: &str = "main";
+pub(crate) const DEFAULT_DEVELOPMENT_BRANCH: &str = "dev";

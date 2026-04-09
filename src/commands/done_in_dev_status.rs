@@ -1,4 +1,7 @@
-use crate::commands::{CommandArgs, GitCli, GitHubCli, PrSyncApply, PrSyncContext, PrSyncEngine};
+use crate::{
+    commands::{CommandArgs, GitCli, GitHubCli, PrSyncApply, PrSyncContext, PrSyncEngine},
+    defaults,
+};
 
 pub(crate) struct DoneInDevStatus {
     pub(crate) args: CommandArgs,
@@ -17,7 +20,9 @@ impl DoneInDevStatus {
 
     pub(crate) fn run(&self) -> Result<(), String> {
         let repo = self.args.resolve_repo()?;
-        let label = self.args.extract_flag_value_or("--label", "done-in-dev");
+        let label = self
+            .args
+            .extract_flag_value_or(defaults::FLAG_GH_LABEL, defaults::DONE_IN_DEV_LABEL);
 
         if !self.github.label_exists(&repo, label)? {
             println!("Label '{label}' does not exist in {repo}; skipping.");
@@ -41,14 +46,14 @@ impl DoneInDevStatus {
             return Ok(());
         }
 
-        let plan = PrSyncEngine::build_done_in_dev_plan(&context, &self.github, label)?;
+        let plan = PrSyncEngine::build_done_in_dev_plan(&context, label)?;
         PrSyncApply::apply(&self.github, &context, &plan)?;
 
         Ok(())
     }
 
     fn on_issue_closed(&self, repo: &str, label: &str) -> Result<(), String> {
-        let issue = self.args.resolve_issue_number("--issue")?;
+        let issue = self.args.resolve_issue_number(defaults::FLAG_GH_ISSUE)?;
         let issue_number = issue.as_string();
 
         let issue_details = self
@@ -76,7 +81,7 @@ impl DoneInDevStatus {
 
     fn resolve_mode(&self) -> Result<String, String> {
         self.args
-            .extract_flag_value("--mode")
+            .extract_flag_value(defaults::FLAG_GH_MODE)
             .map_err(|error| error.to_string())
     }
 }

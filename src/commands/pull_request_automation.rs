@@ -1,5 +1,7 @@
 use crate::{
-    commands::{CommandArgs, GitCli, GitHubCli, PrSyncApply, PrSyncContext, PrSyncEngine},
+    commands::{
+        CommandArgs, GitCli, GitHubCli, PrSyncApply, PrSyncContext, PrSyncEngine, pr_sync_context,
+    },
     defaults,
 };
 
@@ -22,17 +24,19 @@ impl PullRequestAutomation {
         let repo = self.args.resolve_repo()?;
         let base_ref = self
             .args
-            .extract_flag_value("--base")
+            .extract_flag_value(defaults::FLAG_GH_BASE)
             .map_err(|_| "Missing required flag --base".to_string())?;
         let head_ref = self
             .args
-            .extract_flag_value("--head")
+            .extract_flag_value(defaults::FLAG_GH_HEAD)
             .map_err(|_| "Missing required flag --head".to_string())?;
         let title = self
             .args
-            .extract_flag_value("--title")
+            .extract_flag_value(defaults::FLAG_GH_TITLE)
             .map_err(|_| "Missing required flag --title".to_string())?;
-        let worktree = self.args.extract_flag_value_or("--worktree", ".");
+        let worktree = self
+            .args
+            .extract_flag_value_or(defaults::FLAG_GH_WORKTREE, ".");
 
         let pr_number = if let Some(existing_pr) = self
             .github
@@ -58,7 +62,7 @@ impl PullRequestAutomation {
         let context = PrSyncContext::collect_for_pr(
             &self.github,
             &self.git,
-            crate::commands::pr_sync_context::PrSyncRefs {
+            pr_sync_context::PrSyncRefs {
                 repo: repo.clone(),
                 pr_number: pr_number.clone(),
                 origin_branch: head_ref.clone(),

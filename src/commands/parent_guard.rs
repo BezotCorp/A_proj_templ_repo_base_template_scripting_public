@@ -145,18 +145,18 @@ impl ParentGuard {
 
     fn resolve_issue_number(&self) -> Option<ReferenceNumber> {
         self.args
-            .extract_reference_number("--issue", Some(ReferenceKind::Issue))
+            .extract_reference_number(defaults::FLAG_GH_ISSUE, Some(ReferenceKind::Issue))
     }
 
     fn resolve_child_number(&self) -> Option<ReferenceNumber> {
         self.args
-            .extract_reference_number("--child", Some(ReferenceKind::Issue))
+            .extract_reference_number(defaults::FLAG_GH_CHILD, Some(ReferenceKind::Issue))
     }
 
     fn resolve_strict_guard(&self) -> bool {
         matches!(
             self.args
-                .extract_flag_value("--strict-guard")
+                .extract_flag_value(defaults::FLAG_GH_STRICT_GUARD)
                 .ok()
                 .as_deref()
                 .map(str::trim),

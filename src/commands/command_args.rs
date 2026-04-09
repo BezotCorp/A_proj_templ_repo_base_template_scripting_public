@@ -2,6 +2,7 @@ use std::env;
 
 use crate::cli::CliError;
 use crate::commands::{ReferenceInput, ReferenceKind, ReferenceNumber};
+use crate::defaults;
 
 #[derive(Clone)]
 pub(crate) struct CommandArgs {
@@ -68,9 +69,9 @@ impl CommandArgs {
     }
 
     pub(crate) fn resolve_repo(&self) -> Result<String, String> {
-        self.extract_flag_value("--repo")
+        self.extract_flag_value(defaults::FLAG_GH_REPO)
             .ok()
-            .or_else(|| env::var("GH_REPO").ok())
+            .or_else(|| env::var(defaults::ENV_GH_REPO).ok())
             .or_else(|| env::var("GITHUB_REPOSITORY").ok())
             .ok_or_else(|| {
                 "Missing repository. Use --repo or GH_REPO/GITHUB_REPOSITORY.".to_string()

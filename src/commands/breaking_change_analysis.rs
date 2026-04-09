@@ -1,5 +1,5 @@
 use crate::commands::GitCli;
-use crate::defaults::{self, KEY_NAME_GITHUB_DIST};
+use crate::defaults;
 use crate::regex::{
     BREAKING_CHANGE_CHECKBOX_REGEX, BREAKING_CHANGE_LABEL_REGEX, BREAKING_CHANGE_NEGATIVE_REGEX,
     BREAKING_CONVENTIONAL_COMMIT_REGEX, BREAKING_SCOPE_SUBJECT_REGEX,
@@ -19,7 +19,8 @@ impl BreakingChangeAnalysis {
         base_ref: &str,
         head_ref: &str,
     ) -> Result<Self, String> {
-        let range = format!("{KEY_NAME_GITHUB_DIST}/{base_ref}..{KEY_NAME_GITHUB_DIST}/{head_ref}");
+        let key_name_gh_branch = defaults::KEY_NAME_GH_BRANCH;
+        let range = format!("{key_name_gh_branch}/{base_ref}..{key_name_gh_branch}/{head_ref}");
         let commit_records = git.log_commit_records(worktree, &range)?;
         let mut analysis = Self::default();
 

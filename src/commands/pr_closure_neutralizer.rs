@@ -2,6 +2,7 @@ use crate::{
     commands::{
         CommandArgs, GitCli, GitHubActions, GitHubCli, PrSyncApply, PrSyncContext, PrSyncEngine,
     },
+    defaults,
     regex::{CHECKBOX_REGEX, REJECTED_REGEX},
 };
 
@@ -24,7 +25,7 @@ impl PrClosureNeutralizer {
 
     pub(crate) fn run(&self) -> Result<(), String> {
         let context = PrSyncContext::collect(&self.args, &self.github, &self.git)?;
-        let plan = PrSyncEngine::build_closure_neutralizer_plan(&context, &self.github)?;
+        let plan = PrSyncEngine::build_closure_neutralizer_plan(&context)?;
         PrSyncApply::apply(&self.github, &context, &plan)?;
 
         println!(
@@ -36,7 +37,7 @@ impl PrClosureNeutralizer {
 
     pub(crate) fn reevaluate(&self) -> Result<(), String> {
         let repo = self.args.resolve_repo()?;
-        let issue = self.args.resolve_issue_number("--issue")?;
+        let issue = self.args.resolve_issue_number(defaults::FLAG_GH_ISSUE)?;
         let issue_key = issue.show_number();
         let pr_rows = self.github.list_open_pull_request_rows(&repo)?;
 
@@ -52,7 +53,7 @@ impl PrClosureNeutralizer {
                     ".".to_string(),
                     "manual".to_string(),
                 )?;
-                let plan = PrSyncEngine::build_closure_neutralizer_plan(&context, &self.github)?;
+                let plan = PrSyncEngine::build_closure_neutralizer_plan(&context)?;
                 PrSyncApply::apply(&self.github, &context, &plan)?;
                 evaluated_count += 1;
             }
@@ -71,8 +72,12 @@ impl PrClosureNeutralizer {
     }
 
     pub(crate) fn write_skip_check_output(&self) -> Result<(), String> {
-        let previous = self.args.extract_flag_value_or("--previous-body", "");
-        let current = self.args.extract_flag_value_or("--current-body", "");
+        let previous = self
+            .args
+            .extract_flag_value_or(defaults::FLAG_GH_PREVIOUS_BODY, "");
+        let current = self
+            .args
+            .extract_flag_value_or(defaults::FLAG_GH_CURRENT_BODY, "");
         let skip = normalize_skip_body(previous)? == normalize_skip_body(current)?;
         self.github_actions
             .write_output("skip", if skip { "true" } else { "false" })

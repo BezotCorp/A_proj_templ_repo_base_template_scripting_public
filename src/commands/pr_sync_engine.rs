@@ -6,8 +6,8 @@ use crate::commands::pr_sync_context::PrSyncContext;
 use crate::commands::pr_sync_plan::PrSyncPlan;
 use crate::commands::validation_gate_status::ValidationGateState;
 use crate::commands::{
-    BreakingChangeAnalysis, GitCli, GitHubCli, ManagedBodyBlock, PrDirective, PullRequestCommit,
-    ReferenceKind, ReferenceNumber, ReferenceText,
+    BreakingChangeAnalysis, GitCli, GitHubCli, ManagedBodyBlock, PullRequestCommit, ReferenceKind,
+    ReferenceNumber,
 };
 use crate::defaults;
 use crate::regex::ISSUE_DIRECTIVE_EVENT_REGEX;
@@ -17,33 +17,33 @@ pub(crate) struct PrSyncEngine;
 impl PrSyncEngine {
     pub(crate) fn build_auto_closes_enrichment_plan(
         context: &PrSyncContext,
-        github: &GitHubCli,
+        _github: &GitHubCli,
     ) -> Result<PrSyncPlan, String> {
         let pr_author = context.author_login.as_str();
         if pr_author.is_empty() {
             return Ok(PrSyncPlan::new());
         }
 
-        let payload = context.payload();
-        let part_of_refs = Self::extract_issue_numbers(&payload, ExtractAction::PartOf);
-        let closing_refs = Self::extract_issue_numbers(&payload, ExtractAction::Closes);
-
-        let already_closing = closing_refs
-            .into_iter()
-            .map(|reference| reference.as_string())
+        let already_closing = context
+            .closing_refs()
+            .iter()
+            .map(ReferenceNumber::as_string)
             .collect::<HashSet<_>>();
 
         let mut closes_to_add = Vec::new();
 
-        for issue in part_of_refs {
+        for issue in context.part_of_refs() {
             let issue_number = issue.as_string();
             if already_closing.contains(&issue_number) {
                 continue;
             }
 
-            let assignees = github.read_issue_assignee_logins(&context.repo, &issue_number)?;
+            let Some(snapshot) = context.issue_snapshot(&issue_number) else {
+                continue;
+            };
+            let assignees = snapshot.assignees();
             if assignees.len() == 1 && assignees[0] == pr_author {
-                closes_to_add.push(issue);
+                closes_to_add.push(*issue);
             }
         }
 
@@ -62,10 +62,7 @@ impl PrSyncEngine {
     pub(crate) fn build_directive_conflict_guard_plan(
         context: &PrSyncContext,
     ) -> Result<PrSyncPlan, String> {
-        let payload = context.body_and_commit_payload();
-        let commit_messages = context.commit_messages_text();
-        let source_branch_count = Self::count_source_branches(&commit_messages);
-        let report = Self::build_directive_report(&payload, source_branch_count)?;
+        let report = Self::build_directive_report(context)?;
         let updated_body = Self::update_directive_conflict_body(&context.body, &report);
         let marker = format!("<!-- directive-conflict-guard:{} -->", context.pr_number);
 
@@ -104,7 +101,6 @@ impl PrSyncEngine {
 
     pub(crate) fn build_closure_neutralizer_plan(
         context: &PrSyncContext,
-        github: &GitHubCli,
     ) -> Result<PrSyncPlan, String> {
         let marker = format!("<!-- closure-neutralizer:{} -->", context.pr_number);
         let original_body = context.body.clone();
@@ -119,7 +115,12 @@ impl PrSyncEngine {
 
         for issue in refs {
             let issue_number = issue.as_string();
-            if github.issue_has_label(&context.repo, &issue_number, "issue-required-missing")? {
+            let Some(snapshot) = context.issue_snapshot(&issue_number) else {
+                updated_body = Self::unmark_closure_rejected(&updated_body, &issue.show_number())?;
+                continue;
+            };
+
+            if snapshot.has_label("issue-required-missing") {
                 updated_body = Self::mark_closure_rejected(&updated_body, &issue.show_number())?;
                 neutralized.insert(
                     issue.show_number(),
@@ -183,15 +184,15 @@ How to restore standard auto-close:
     }
 
     pub(crate) fn collect_part_of_issue_numbers(context: &PrSyncContext) -> Vec<ReferenceNumber> {
-        Self::extract_issue_numbers(&context.payload(), ExtractAction::PartOf)
+        context.part_of_refs().to_vec()
     }
 
     pub(crate) fn collect_closes_issue_numbers(context: &PrSyncContext) -> Vec<ReferenceNumber> {
-        Self::extract_issue_numbers(&context.payload(), ExtractAction::Closes)
+        context.closing_refs().to_vec()
     }
 
     pub(crate) fn collect_reopen_issue_numbers(context: &PrSyncContext) -> Vec<ReferenceNumber> {
-        Self::extract_issue_numbers(&context.payload(), ExtractAction::Reopen)
+        context.reopening_refs().to_vec()
     }
 
     pub(crate) fn build_pull_request_automation_plan(
@@ -207,23 +208,23 @@ How to restore standard auto-close:
 
     pub(crate) fn build_done_in_dev_plan(
         context: &PrSyncContext,
-        github: &GitHubCli,
         label: &str,
     ) -> Result<PrSyncPlan, String> {
         let mut plan = PrSyncPlan::new();
 
         for issue in Self::collect_closes_issue_numbers(context) {
             let issue_number = issue.as_string();
-            let issue_details = match github.read_issue_details(&context.repo, &issue_number)? {
-                Some(details) => details,
-                None => continue,
+            let Some(snapshot) = context.issue_snapshot(&issue_number) else {
+                continue;
             };
 
-            if issue_details.state != "OPEN" {
-                continue;
-            }
-
-            if github.issue_has_label(&context.repo, &issue_number, label)? {
+            if !snapshot.is_open()
+                || snapshot
+                    .details
+                    .labels
+                    .iter()
+                    .any(|existing| existing == label)
+            {
                 continue;
             }
 
@@ -235,7 +236,6 @@ How to restore standard auto-close:
 
     pub(crate) fn build_reopen_issues_on_dev_plan(
         context: &PrSyncContext,
-        github: &GitHubCli,
         label_exists: bool,
         label: &str,
     ) -> Result<PrSyncPlan, String> {
@@ -243,16 +243,21 @@ How to restore standard auto-close:
 
         for issue in Self::collect_reopen_issue_numbers(context) {
             let issue_number = issue.as_string();
-            let issue_details = match github.read_issue_details(&context.repo, &issue_number)? {
-                Some(details) => details,
-                None => continue,
+            let Some(snapshot) = context.issue_snapshot(&issue_number) else {
+                continue;
             };
 
-            if issue_details.state == "CLOSED" {
+            if snapshot.is_closed() {
                 plan = plan.with_issue_to_reopen(issue_number.clone());
             }
 
-            if label_exists && github.issue_has_label(&context.repo, &issue_number, label)? {
+            if label_exists
+                && snapshot
+                    .details
+                    .labels
+                    .iter()
+                    .any(|existing| existing == label)
+            {
                 plan = plan.with_issue_label_to_remove(issue_number, label);
             }
         }
@@ -264,15 +269,13 @@ How to restore standard auto-close:
         context: &PrSyncContext,
         git: &GitCli,
     ) -> Result<PrSyncPlan, String> {
-        let payload = context.payload();
-
         let breaking_change = BreakingChangeAnalysis::analyze(
             git,
             &context.worktree,
             &context.target_branch,
             &context.origin_branch,
         )?;
-        let issue_outcomes = Self::build_issue_outcomes_section(&payload)?;
+        let issue_outcomes = Self::build_issue_outcomes_section(context)?;
         let key_changes = Self::build_key_changes_section(&context.commits);
         let change_footprint = Self::build_change_footprint_section(context, git)?;
         let validation_gate = ValidationGateState::new(breaking_change).render_section();
@@ -305,17 +308,9 @@ How to restore standard auto-close:
         Ok(PrSyncPlan::new().with_body(body))
     }
 
-    fn build_issue_outcomes_section(payload: &str) -> Result<String, String> {
-        let parsed = PrDirective::parse(payload)?;
-        let explicit = parsed.explicit;
-        let closing = parsed.closing;
-        let reopening = parsed.reopening;
-
-        let mut conflicts = closing
-            .intersection(&reopening)
-            .cloned()
-            .collect::<Vec<_>>();
-        conflicts.sort_by_key(|issue| sort_issue_number(issue));
+    fn build_issue_outcomes_section(context: &PrSyncContext) -> Result<String, String> {
+        let explicit = context.directives().explicit.clone();
+        let conflicts = context.conflicting_issue_numbers().to_vec();
 
         let mut resolved = Vec::new();
         let mut unresolved = Vec::new();
@@ -323,6 +318,8 @@ How to restore standard auto-close:
         for issue in conflicts {
             if let Some(decision) = explicit.get(&issue) {
                 resolved.push((issue, decision.clone()));
+            } else if let Some(decision) = Self::resolve_issue_state_decision(context, &issue) {
+                resolved.push((issue, decision.to_string()));
             } else {
                 unresolved.push((
                     issue,
@@ -331,10 +328,8 @@ How to restore standard auto-close:
             }
         }
 
-        let mut close_only = closing.difference(&reopening).cloned().collect::<Vec<_>>();
-        close_only.sort_by_key(|issue| sort_issue_number(issue));
-        let mut reopen_only = reopening.difference(&closing).cloned().collect::<Vec<_>>();
-        reopen_only.sort_by_key(|issue| sort_issue_number(issue));
+        let close_only = context.close_only_issue_numbers().to_vec();
+        let reopen_only = context.reopen_only_issue_numbers().to_vec();
 
         let mut lines = vec![
             "#### Category 1: Issues Without Conflicts".to_string(),
@@ -399,7 +394,10 @@ How to restore standard auto-close:
             }
         }
 
-        Ok(lines.join("\n"))
+        Ok(lines.join(
+            "
+",
+        ))
     }
 
     fn build_key_changes_section(commits: &[PullRequestCommit]) -> String {
@@ -538,72 +536,10 @@ How to restore standard auto-close:
         Ok(lines.join("\n"))
     }
 
-    fn count_source_branches(commit_messages: &str) -> usize {
-        let regex = Regex::new(r"(?m)^Merge pull request #[0-9]+ from [^/]+/(.+)$")
-            .expect("source branch regex must compile");
-        let mut branches = HashSet::new();
-
-        for capture in regex.captures_iter(commit_messages) {
-            let value = capture.get(1).map(|m| m.as_str().trim()).unwrap_or("");
-            if !value.is_empty() {
-                branches.insert(value.to_string());
-            }
-        }
-
-        if branches.is_empty() {
-            1
-        } else {
-            branches.len()
-        }
-    }
-
-    fn build_directive_report(
-        payload: &str,
-        source_branch_count: usize,
-    ) -> Result<DirectiveReport, String> {
-        let parsed = PrDirective::parse(payload)?;
-        let mut closing_requested = parsed.closing;
-        let reopen_requested = parsed.reopening;
-        let explicit_decision = parsed.explicit;
-        let mut inferred_decision = HashMap::new();
-        let event_re = crate::regex::ISSUE_DIRECTIVE_EVENT_REGEX
-            .as_ref()
-            .map_err(|error| format!("event regex compile error: {error}"))?;
-
-        for capture in event_re.captures_iter(payload) {
-            let action = capture
-                .get(1)
-                .map(|m| m.as_str().to_ascii_lowercase())
-                .unwrap_or_default();
-            let issue = capture.get(3).map(|m| m.as_str()).unwrap_or("").to_string();
-
-            if issue.is_empty() {
-                continue;
-            }
-
-            match action.as_str() {
-                "closes" | "fixes" => {
-                    inferred_decision.insert(issue, "close".to_string());
-                }
-                "reopen" | "reopens" => {
-                    inferred_decision.insert(issue, "reopen".to_string());
-                }
-                "cancel-closes" => {
-                    closing_requested.remove(&issue);
-                    if inferred_decision.get(&issue).map(String::as_str) == Some("close") {
-                        inferred_decision.remove(&issue);
-                    }
-                }
-                _ => {}
-            }
-        }
-
-        let allow_inferred = source_branch_count <= 1;
-        let mut conflicting = closing_requested
-            .intersection(&reopen_requested)
-            .cloned()
-            .collect::<Vec<_>>();
-        conflicting.sort_by_key(|issue| sort_issue_number(issue));
+    fn build_directive_report(context: &PrSyncContext) -> Result<DirectiveReport, String> {
+        let explicit_decision = context.directives().explicit.clone();
+        let allow_inferred = context.source_branch_count() <= 1;
+        let conflicting = context.conflicting_issue_numbers().to_vec();
 
         let mut resolved = Vec::new();
         let mut unresolved = Vec::new();
@@ -613,14 +549,20 @@ How to restore standard auto-close:
                 resolved.push(DirectiveResolution {
                     issue,
                     decision: decision.clone(),
-                    origin: "explicit".to_string(),
+                    origin: DataSource::ExplicitDirective,
+                });
+            } else if let Some(decision) = Self::resolve_issue_state_decision(context, &issue) {
+                resolved.push(DirectiveResolution {
+                    issue,
+                    decision: decision.to_string(),
+                    origin: DataSource::IssueState,
                 });
             } else if allow_inferred {
-                if let Some(decision) = inferred_decision.get(&issue) {
+                if let Some(decision) = context.inferred_decisions().get(&issue) {
                     resolved.push(DirectiveResolution {
                         issue,
                         decision: decision.clone(),
-                        origin: "inferred from latest directive".to_string(),
+                        origin: DataSource::InferredFromLatestDirective,
                     });
                 }
             } else {
@@ -632,7 +574,7 @@ How to restore standard auto-close:
         }
 
         if allow_inferred {
-            for issue in closing_requested.intersection(&reopen_requested) {
+            for issue in context.conflicting_issue_numbers() {
                 let already_recorded = resolved.iter().any(|entry| &entry.issue == issue)
                     || unresolved.iter().any(|entry| &entry.issue == issue);
                 if !already_recorded {
@@ -648,6 +590,24 @@ How to restore standard auto-close:
             resolved,
             unresolved,
         })
+    }
+
+    fn resolve_issue_state_decision(context: &PrSyncContext, issue: &str) -> Option<&'static str> {
+        let snapshot = context.issue_snapshot(issue)?;
+
+        if snapshot.is_closed() {
+            return Some("reopen");
+        }
+
+        if snapshot.has_done_in_dev_label {
+            return Some("reopen");
+        }
+
+        if snapshot.is_open() {
+            return Some("close");
+        }
+
+        None
     }
 
     fn update_directive_conflict_body(pr_body: &str, report: &DirectiveReport) -> String {
@@ -735,17 +695,6 @@ How to restore standard auto-close:
             .to_string())
     }
 
-    fn extract_issue_numbers(text: &str, action: ExtractAction) -> Vec<ReferenceNumber> {
-        ReferenceText::collect_issue_references(text.lines(), |line| {
-            let lowered = line.to_ascii_lowercase();
-            match action {
-                ExtractAction::Closes => lowered.contains("closes") || lowered.contains("fixes"),
-                ExtractAction::PartOf => lowered.contains("part of"),
-                ExtractAction::Reopen => lowered.contains("reopen"),
-            }
-        })
-    }
-
     fn build_auto_closes_body(pr_body: &str, closes_to_add: &[ReferenceNumber]) -> String {
         let start = defaults::AUTO_CLOSES_START;
         let end = defaults::AUTO_CLOSES_END;
@@ -762,17 +711,27 @@ How to restore standard auto-close:
 }
 
 #[derive(Clone, Copy)]
-enum ExtractAction {
-    Closes,
-    PartOf,
-    Reopen,
+enum DataSource {
+    ExplicitDirective,
+    IssueState,
+    InferredFromLatestDirective,
+}
+
+impl DataSource {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::ExplicitDirective => "explicit directive",
+            Self::IssueState => "issue state",
+            Self::InferredFromLatestDirective => "inferred from latest directive",
+        }
+    }
 }
 
 #[derive(Clone)]
 struct DirectiveResolution {
     issue: String,
     decision: String,
-    origin: String,
+    origin: DataSource,
 }
 
 #[derive(Clone)]
@@ -823,7 +782,9 @@ fn build_conflict_block(report: &DirectiveReport) -> String {
         for entry in &report.resolved {
             lines.push(format!(
                 "- {} => {} ({})",
-                entry.issue, entry.decision, entry.origin
+                entry.issue,
+                entry.decision,
+                entry.origin.as_str()
             ));
         }
     }
@@ -842,13 +803,6 @@ fn build_conflict_block(report: &DirectiveReport) -> String {
 
     lines.push(defaults::END_MARKER.to_string());
     lines.join("\n")
-}
-
-fn sort_issue_number(issue: &str) -> u64 {
-    issue
-        .trim_start_matches(defaults::PREFIX_ISSUE_AND_PR)
-        .parse::<u64>()
-        .unwrap_or(0)
 }
 
 fn issue_directive_only_line(line: &str) -> bool {

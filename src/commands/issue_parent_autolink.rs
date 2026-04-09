@@ -1,9 +1,9 @@
 use serde_json::Value;
 
-use crate::commands::{CommandArgs, GitHubCli, ReferenceKind, ReferenceNumber};
-
-const REQUIRED_MISSING_LABEL: &str = "issue-required-missing";
-const AUTOMATION_FAILED_LABEL: &str = "automation-failed";
+use crate::{
+    commands::{CommandArgs, GitHubCli, ReferenceKind, ReferenceNumber},
+    defaults,
+};
 
 pub(crate) struct IssueParentAutolink {
     pub(crate) args: CommandArgs,
@@ -48,7 +48,7 @@ impl IssueParentAutolink {
             return self.handle_no_parent_requested(&repo, &issue_number, &marker, &parent_raw_lc);
         }
 
-        if !parent_raw.starts_with('#') || parent_raw.len() <= 1 {
+        if !parent_raw.starts_with(defaults::PREFIX_ISSUE_AND_PR) || parent_raw.len() <= 1 {
             self.set_validation_error(
                 &repo,
                 &issue_number,
@@ -227,7 +227,7 @@ impl IssueParentAutolink {
 
     fn resolve_issue_number(&self) -> Result<ReferenceNumber, String> {
         self.args
-            .extract_reference_number("--issue", Some(ReferenceKind::Issue))
+            .extract_reference_number(defaults::FLAG_GH_ISSUE, Some(ReferenceKind::Issue))
             .ok_or_else(|| "Invalid or missing issue.".to_string())
     }
 
@@ -323,9 +323,12 @@ impl IssueParentAutolink {
         help_text: &str,
     ) -> Result<(), String> {
         self.github
-            .add_label_if_exists(repo, issue_number, REQUIRED_MISSING_LABEL)?;
-        self.github
-            .remove_label_if_exists(repo, issue_number, AUTOMATION_FAILED_LABEL)?;
+            .add_label_if_exists(repo, issue_number, defaults::REQUIRED_MISSING_LABEL)?;
+        self.github.remove_label_if_exists(
+            repo,
+            issue_number,
+            defaults::AUTOMATION_FAILED_LABEL,
+        )?;
         self.github.upsert_issue_comment_by_marker(
             repo,
             issue_number,
@@ -343,7 +346,7 @@ impl IssueParentAutolink {
         help_text: &str,
     ) -> Result<(), String> {
         self.github
-            .add_label_if_exists(repo, issue_number, AUTOMATION_FAILED_LABEL)?;
+            .add_label_if_exists(repo, issue_number, defaults::AUTOMATION_FAILED_LABEL)?;
         self.github.upsert_issue_comment_by_marker(
             repo,
             issue_number,
@@ -360,9 +363,12 @@ impl IssueParentAutolink {
         message: &str,
     ) -> Result<(), String> {
         self.github
-            .remove_label_if_exists(repo, issue_number, REQUIRED_MISSING_LABEL)?;
-        self.github
-            .remove_label_if_exists(repo, issue_number, AUTOMATION_FAILED_LABEL)?;
+            .remove_label_if_exists(repo, issue_number, defaults::REQUIRED_MISSING_LABEL)?;
+        self.github.remove_label_if_exists(
+            repo,
+            issue_number,
+            defaults::AUTOMATION_FAILED_LABEL,
+        )?;
         self.github.upsert_issue_comment_by_marker(
             repo,
             issue_number,

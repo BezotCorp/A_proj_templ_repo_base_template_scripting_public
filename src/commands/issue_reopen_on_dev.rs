@@ -29,12 +29,7 @@ impl IssueReopenOnDev {
         }
 
         let label_exists = self.github.label_exists(&repo, label)?;
-        let plan = PrSyncEngine::build_reopen_issues_on_dev_plan(
-            &context,
-            &self.github,
-            label_exists,
-            label,
-        )?;
+        let plan = PrSyncEngine::build_reopen_issues_on_dev_plan(&context, label_exists, label)?;
         PrSyncApply::apply(&self.github, &context, &plan)?;
 
         Ok(())

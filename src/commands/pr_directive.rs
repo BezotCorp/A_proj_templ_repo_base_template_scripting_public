@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::regex::{DIRECTIVE_DECISION_REGEX, ISSUE_DIRECTIVE_EVENT_REGEX};
 
+#[derive(Clone)]
 pub(crate) struct ParsedPrDirectives {
     pub(crate) explicit: HashMap<String, String>,
     pub(crate) closing: HashSet<String>,

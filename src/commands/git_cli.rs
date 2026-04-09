@@ -1,6 +1,6 @@
 use std::process::Command;
 
-use crate::defaults::GIT_COMMAND;
+use crate::defaults::{self, GIT_COMMAND};
 
 pub(crate) struct GitCli;
 
@@ -46,7 +46,7 @@ impl GitCli {
                 "fetch",
                 "--no-tags",
                 "--depth=1",
-                "origin",
+                defaults::KEY_NAME_GH_BRANCH,
                 base_ref,
                 head_ref,
             ])
@@ -70,7 +70,7 @@ impl GitCli {
         range: &str,
     ) -> Result<Vec<String>, String> {
         let output = Self::git_command()
-            .args(["diff", "--name-only", range])
+            .args(["diff", defaults::FLAG_GIT_NAME_ONLY, range])
             .current_dir(worktree)
             .output()
             .map_err(|error| format!("Failed to execute git diff: {error}"))?;
@@ -96,7 +96,7 @@ impl GitCli {
         let output = Self::git_command()
             .args([
                 "diff",
-                "--name-only",
+                defaults::FLAG_GIT_NAME_ONLY,
                 &format!("--diff-filter={diff_filter}"),
                 range,
             ])

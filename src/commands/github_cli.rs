@@ -2,7 +2,7 @@ use std::process::{Command, Output};
 
 use serde_json::Value;
 
-use crate::defaults::GITHUB_COMMAND;
+use crate::defaults::{self, GITHUB_COMMAND};
 
 use crate::commands::{
     IssueDetails, PullRequestCommit, ReferenceInput, ReferenceKind, ReferenceNumber,
@@ -12,13 +12,13 @@ use crate::commands::{
 pub(crate) struct GitHubCli;
 
 impl GitHubCli {
-    pub(crate) fn execute_api(&self, args: &[&str]) -> Result<Output, String> {
+    fn execute_api(&self, args: &[&str]) -> Result<Output, String> {
         let mut gh_args = vec!["api"];
         gh_args.extend_from_slice(args);
         self.execute_gh(&gh_args)
     }
 
-    pub(crate) fn execute_command(&self, args: &[&str]) -> Result<Output, String> {
+    fn execute_command(&self, args: &[&str]) -> Result<Output, String> {
         self.execute_gh(args)
     }
 
@@ -94,7 +94,7 @@ impl GitHubCli {
         sha: &str,
     ) -> Result<(), String> {
         self.read_api(&[
-            "--method",
+            defaults::FLAG_GH_METHOD,
             "PATCH",
             &format!("repos/{repo}/git/refs/heads/{branch}"),
             "-f",
@@ -112,7 +112,7 @@ impl GitHubCli {
         sha: &str,
     ) -> Result<(), String> {
         self.read_api(&[
-            "--method",
+            defaults::FLAG_GH_METHOD,
             "POST",
             &format!("repos/{repo}/git/refs"),
             "-f",
@@ -133,13 +133,13 @@ impl GitHubCli {
             &[
                 "pr",
                 "list",
-                "--repo",
+                defaults::FLAG_GH_REPO,
                 repo,
-                "--state",
+                defaults::FLAG_GH_STATE,
                 "open",
-                "--head",
+                defaults::FLAG_GH_HEAD,
                 head,
-                "--base",
+                defaults::FLAG_GH_BASE,
                 base,
                 "--json",
                 "number",
@@ -159,8 +159,18 @@ impl GitHubCli {
         body: &str,
     ) -> Result<String, String> {
         self.read_command(&[
-            "pr", "create", "--repo", repo, "--base", base, "--head", head, "--title", title,
-            "--body", body,
+            "pr",
+            "create",
+            defaults::FLAG_GH_REPO,
+            repo,
+            defaults::FLAG_GH_BASE,
+            base,
+            defaults::FLAG_GH_HEAD,
+            head,
+            defaults::FLAG_GH_TITLE,
+            title,
+            defaults::FLAG_GH_BODY,
+            body,
         ])
     }
 
@@ -171,7 +181,15 @@ impl GitHubCli {
     ) -> Result<Option<ReferenceNumber>, String> {
         self.read_optional_reference_command(
             &[
-                "pr", "view", "--repo", repo, selector, "--json", "number", "--jq", ".number",
+                "pr",
+                "view",
+                defaults::FLAG_GH_REPO,
+                repo,
+                selector,
+                "--json",
+                "number",
+                "--jq",
+                ".number",
             ],
             Some(ReferenceKind::PullRequest),
         )
@@ -186,7 +204,7 @@ impl GitHubCli {
         self.read_command(&[
             "pr",
             "view",
-            "--repo",
+            defaults::FLAG_GH_REPO,
             repo,
             pr_number,
             "--json",
@@ -202,7 +220,15 @@ impl GitHubCli {
         pr_number: &str,
         body: &str,
     ) -> Result<(), String> {
-        let edit_args = ["pr", "edit", pr_number, "-R", repo, "--body", body];
+        let edit_args = [
+            "pr",
+            "edit",
+            pr_number,
+            "-R",
+            repo,
+            defaults::FLAG_GH_BODY,
+            body,
+        ];
         let output = self.execute_command(&edit_args)?;
 
         if output.status.success() {
@@ -210,7 +236,7 @@ impl GitHubCli {
         }
 
         let patch_args = [
-            "--method",
+            defaults::FLAG_GH_METHOD,
             "PATCH",
             &format!("repos/{repo}/pulls/{pr_number}"),
             "-f",
@@ -255,9 +281,9 @@ impl GitHubCli {
         pr_number: &str,
         labels: &[&str],
     ) -> Result<(), String> {
-        let mut args = vec!["pr", "edit", "--repo", repo, pr_number];
+        let mut args = vec!["pr", "edit", defaults::FLAG_GH_REPO, repo, pr_number];
         for label in labels {
-            args.push("--add-label");
+            args.push(defaults::FLAG_GH_LABELS);
             args.push(label);
         }
 
@@ -269,7 +295,7 @@ impl GitHubCli {
 
         for label in labels {
             let patch_args = [
-                "--method",
+                defaults::FLAG_GH_METHOD,
                 "POST",
                 &format!("repos/{repo}/issues/{pr_number}/labels"),
                 "-f",
@@ -297,13 +323,13 @@ impl GitHubCli {
         pr_number: &str,
         auto: bool,
     ) -> Result<(), String> {
-        let mut args = vec!["pr", "merge", "--repo", repo, pr_number];
+        let mut args = vec!["pr", "merge", defaults::FLAG_GH_REPO, repo, pr_number];
 
         if auto {
             args.push("--auto");
         }
 
-        args.extend_from_slice(&["--merge", "--delete-branch"]);
+        args.extend_from_slice(&[defaults::FLAG_GH_MERGE, defaults::FLAG_GH_DELETE_BRANCH]);
         self.read_command(&args)?;
         Ok(())
     }
@@ -320,7 +346,7 @@ impl GitHubCli {
             "-R",
             repo,
             "--json",
-            "title,body,state",
+            "title,body,state,labels,assignees",
         ])?;
 
         if !output.status.success() {
@@ -332,6 +358,8 @@ impl GitHubCli {
             title: self.json_string(&payload, "title"),
             body: self.json_string(&payload, "body"),
             state: self.json_string(&payload, "state"),
+            labels: self.json_object_string_list(&payload, "labels", "name"),
+            assignees: self.json_object_string_list(&payload, "assignees", "login"),
         }))
     }
 
@@ -521,9 +549,9 @@ impl GitHubCli {
             issue_number,
             "-R",
             repo,
-            "--reason",
+            defaults::FLAG_GH_REASON,
             reason,
-            "--comment",
+            defaults::FLAG_GH_COMMENT,
             comment,
         ])?;
         Ok(())
@@ -599,7 +627,7 @@ impl GitHubCli {
             issue_number,
             "-R",
             repo,
-            "--add-label",
+            defaults::FLAG_GH_ADD_LABEL,
             label,
         ])?;
         Ok(())
@@ -617,7 +645,7 @@ impl GitHubCli {
             issue_number,
             "-R",
             repo,
-            "--remove-label",
+            defaults::FLAG_GH_REMOVE_LABEL,
             label,
         ])?;
         Ok(())
@@ -630,7 +658,7 @@ impl GitHubCli {
     ) -> Result<Vec<PullRequestCommit>, String> {
         let output = self.read_api(&[
             &format!("repos/{repo}/pulls/{pr_number}/commits"),
-            "--paginate",
+            defaults::FLAG_GH_PAGINATE,
             "--jq",
             ".[] | [.sha, .commit.message] | @tsv",
         ])?;
@@ -658,7 +686,7 @@ impl GitHubCli {
     ) -> Result<Vec<(String, String)>, String> {
         let output = self.read_api(&[
             &format!("repos/{repo}/pulls?state=open&per_page=100"),
-            "--paginate",
+            defaults::FLAG_GH_PAGINATE,
             "--jq",
             ".[] | [.number, (.body // \"\")] | @tsv",
         ])?;
@@ -669,31 +697,6 @@ impl GitHubCli {
                 let (number, body) = line.split_once('\t')?;
                 Some((number.to_string(), body.to_string()))
             })
-            .collect())
-    }
-
-    pub(crate) fn read_issue_assignee_logins(
-        &self,
-        repo: &str,
-        issue_number: &str,
-    ) -> Result<Vec<String>, String> {
-        let output = self.read_command(&[
-            "issue",
-            "view",
-            issue_number,
-            "-R",
-            repo,
-            "--json",
-            "assignees",
-            "--jq",
-            ".assignees[].login // \"\"",
-        ])?;
-
-        Ok(output
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty())
-            .map(ToString::to_string)
             .collect())
     }
 
@@ -847,7 +850,7 @@ impl GitHubCli {
     ) -> Result<Vec<(u64, String)>, String> {
         let output = self.read_api(&[
             &format!("repos/{repo}/issues/{issue_number}/comments"),
-            "--paginate",
+            defaults::FLAG_GH_PAGINATE,
             "--jq",
             ".[] | {id: .id, body: (.body // \"\")} | @json",
         ])?;
@@ -893,5 +896,16 @@ impl GitHubCli {
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string()
+    }
+
+    fn json_object_string_list(&self, payload: &Value, key: &str, field: &str) -> Vec<String> {
+        payload
+            .get(key)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|value| value.get(field).and_then(Value::as_str))
+            .map(ToString::to_string)
+            .collect()
     }
 }

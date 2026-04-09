@@ -49,6 +49,21 @@ impl PrSyncEngine {
         Ok(PrSyncPlan::new().with_body(body))
     }
 
+    pub(crate) fn build_validation_gate_refresh_plan(
+        context: &PrSyncContext,
+        git: &GitCli,
+    ) -> Result<PrSyncPlan, String> {
+        let breaking_change = BreakingChangeAnalysis::analyze(
+            git,
+            &context.worktree,
+            &context.target_branch,
+            &context.origin_branch,
+        )?;
+        let body = ValidationGateState::new(breaking_change).replace_in_body(&context.body);
+
+        Ok(PrSyncPlan::new().with_body(body))
+    }
+
     fn build_issue_outcomes_section(payload: &str) -> Result<String, String> {
         let parsed = PrDirective::parse(payload)?;
         let explicit = parsed.explicit;

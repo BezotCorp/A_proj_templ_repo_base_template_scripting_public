@@ -86,9 +86,8 @@ impl PrSyncContext {
         repo: &str,
         pr_number: &str,
     ) -> Result<(String, String), String> {
-        let target_branch = github.read_pull_request_field(repo, pr_number, "baseRefName")?;
-        let origin_branch = github.read_pull_request_field(repo, pr_number, "headRefName")?;
-        Ok((target_branch, origin_branch))
+        let details = github.read_pull_request_details(repo, pr_number)?;
+        Ok((details.base_ref_name, details.head_ref_name))
     }
 
     fn collect_issue_refs<F>(payload: &str, predicate: F) -> Vec<ReferenceNumber>
@@ -304,10 +303,11 @@ impl PrSyncContext {
     ) -> Result<Self, String> {
         let _ = git.fetch_branches(&worktree, &refs.target_branch, &refs.origin_branch);
 
-        let title = github.read_pull_request_field(&refs.repo, &refs.pr_number, "title")?;
-        let body = github.read_pull_request_field(&refs.repo, &refs.pr_number, "body")?;
-        let state = github.read_pull_request_field(&refs.repo, &refs.pr_number, "state")?;
-        let author_login = github.read_pull_request_author_login(&refs.repo, &refs.pr_number)?;
+        let pr_details = github.read_pull_request_details(&refs.repo, &refs.pr_number)?;
+        let title = pr_details.title;
+        let body = pr_details.body;
+        let state = pr_details.state;
+        let author_login = pr_details.author_login;
         let commits = github.read_pull_request_commits(&refs.repo, &refs.pr_number)?;
         let commit_messages_text = commits
             .iter()

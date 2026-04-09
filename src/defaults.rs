@@ -1,6 +1,6 @@
 pub(crate) const DEFAULT_BRANCH: &str = "main";
 pub(crate) const DEFAULT_DEVELOPMENT_BRANCH: &str = "dev";
-pub(crate) const KEY_NAME_GH_BRANCH: &str = "origin";
+pub(crate) const DEFAULT_REMOTE: &str = "origin";
 pub(crate) const KEY_GITHUB_ENV: &str = "GITHUB_ENV";
 pub(crate) const FLAG_SOURCE_BRANCH: &str = "--source-branch";
 pub(crate) const FLAG_TARGET_BRANCH: &str = "--target-branch";

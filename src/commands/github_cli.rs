@@ -5,8 +5,8 @@ use serde_json::Value;
 use crate::defaults::{self, GITHUB_COMMAND};
 
 use crate::commands::{
-    IssueDetails, PullRequestCommit, ReferenceInput, ReferenceKind, ReferenceNumber,
-    milestone_summary::MilestoneSummary,
+    IssueDetails, PullRequestCommit, PullRequestDetails, ReferenceInput, ReferenceKind,
+    ReferenceNumber, milestone_summary::MilestoneSummary,
 };
 
 pub(crate) struct GitHubCli;
@@ -195,23 +195,37 @@ impl GitHubCli {
         )
     }
 
-    pub(crate) fn read_pull_request_field(
+    pub(crate) fn read_pull_request_details(
         &self,
         repo: &str,
         pr_number: &str,
-        field: &str,
-    ) -> Result<String, String> {
-        self.read_command(&[
+    ) -> Result<PullRequestDetails, String> {
+        let output = self.read_command(&[
             "pr",
             "view",
             defaults::FLAG_GH_REPO,
             repo,
             pr_number,
             "--json",
-            field,
-            "--jq",
-            &format!(".{field}"),
-        ])
+            "title,body,state,baseRefName,headRefName,author,mergeable,mergeStateStatus",
+        ])?;
+        let payload = self.parse_json(output.as_bytes(), "pull request details")?;
+
+        Ok(PullRequestDetails {
+            title: self.json_string(&payload, "title"),
+            body: self.json_string(&payload, "body"),
+            state: self.json_string(&payload, "state"),
+            base_ref_name: self.json_string(&payload, "baseRefName"),
+            head_ref_name: self.json_string(&payload, "headRefName"),
+            author_login: payload
+                .get("author")
+                .and_then(|author| author.get("login"))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            mergeable: self.json_string(&payload, "mergeable"),
+            merge_state_status: self.json_string(&payload, "mergeStateStatus"),
+        })
     }
 
     pub(crate) fn update_pull_request_body(
@@ -255,24 +269,6 @@ impl GitHubCli {
         Err(format!(
             "{primary_error}\nFallback PR body update failed: {fallback_error}"
         ))
-    }
-
-    pub(crate) fn read_pull_request_author_login(
-        &self,
-        repo: &str,
-        pr_number: &str,
-    ) -> Result<String, String> {
-        self.read_command(&[
-            "pr",
-            "view",
-            pr_number,
-            "-R",
-            repo,
-            "--json",
-            "author",
-            "--jq",
-            ".author.login // \"\"",
-        ])
     }
 
     pub(crate) fn add_pull_request_labels(

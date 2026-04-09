@@ -19,7 +19,7 @@ impl BreakingChangeAnalysis {
         base_ref: &str,
         head_ref: &str,
     ) -> Result<Self, String> {
-        let key_name_gh_branch = defaults::KEY_NAME_GH_BRANCH;
+        let key_name_gh_branch = defaults::DEFAULT_REMOTE;
         let range = format!("{key_name_gh_branch}/{base_ref}..{key_name_gh_branch}/{head_ref}");
         let commit_records = git.log_commit_records(worktree, &range)?;
         let mut analysis = Self::default();

@@ -226,14 +226,8 @@ impl AutomationSync {
     }
 
     fn read_merge_status(&self, repo: &str, pr_number: &str) -> Result<(String, String), String> {
-        let mergeable = self
-            .github
-            .read_pull_request_field(repo, pr_number, "mergeable")?;
-        let merge_state_status =
-            self.github
-                .read_pull_request_field(repo, pr_number, "mergeStateStatus")?;
-
-        Ok((mergeable, merge_state_status))
+        let details = self.github.read_pull_request_details(repo, pr_number)?;
+        Ok((details.mergeable, details.merge_state_status))
     }
 
     fn merge_pull_request(&self, repo: &str, pr_number: &str, auto: bool) -> Result<(), String> {

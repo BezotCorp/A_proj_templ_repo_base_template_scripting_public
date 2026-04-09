@@ -46,7 +46,7 @@ impl GitCli {
                 "fetch",
                 "--no-tags",
                 "--depth=1",
-                defaults::KEY_NAME_GH_BRANCH,
+                defaults::DEFAULT_REMOTE,
                 base_ref,
                 head_ref,
             ])

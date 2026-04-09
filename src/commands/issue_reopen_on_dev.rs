@@ -20,7 +20,7 @@ impl IssueReopenOnDev {
         let label = self.args.extract_flag_value_or("--label", "done-in-dev");
         let context = PrSyncContext::collect(&self.args, &self.github, &self.git)?;
 
-        if context.target_branch != "dev" {
+        if !context.targets_dev() {
             println!(
                 "PR #{} does not target dev; nothing to do.",
                 context.pr_number

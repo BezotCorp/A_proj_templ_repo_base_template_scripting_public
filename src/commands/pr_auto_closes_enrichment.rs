@@ -19,26 +19,17 @@ impl PrAutoClosesEnrichment {
         let context = PrSyncContext::collect(&self.args, &self.github, &self.git)?;
         let pr_number = &context.pr_number;
 
-        if self
-            .github
-            .read_pull_request_field(&context.repo, pr_number, "state")?
-            != "OPEN"
-        {
+        if !context.is_open() {
             println!("PR #{} is not open; skipping.", pr_number);
             return Ok(());
         }
 
-        if context.target_branch != "dev" {
+        if !context.targets_dev() {
             println!("PR #{} does not target dev; skipping.", pr_number);
             return Ok(());
         }
 
-        let payload = context.payload();
-        let has_part_of_refs = payload
-            .lines()
-            .any(|line| line.to_ascii_lowercase().contains("part of"));
-
-        if !has_part_of_refs {
+        if PrSyncEngine::collect_part_of_issue_numbers(&context).is_empty() {
             println!(
                 "PR #{}: no Part of refs detected; nothing to enrich.",
                 pr_number

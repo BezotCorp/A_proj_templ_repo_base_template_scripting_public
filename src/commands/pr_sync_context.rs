@@ -15,6 +15,8 @@ pub(crate) struct PrSyncContext {
     pub(crate) origin_branch: String,
     pub(crate) target_branch: String,
     pub(crate) trigger_kind: String,
+    pub(crate) state: String,
+    pub(crate) author_login: String,
     pub(crate) title: String,
     pub(crate) body: String,
     pub(crate) commits: Vec<PullRequestCommit>,
@@ -71,6 +73,8 @@ impl PrSyncContext {
 
         let title = github.read_pull_request_field(&refs.repo, &refs.pr_number, "title")?;
         let body = github.read_pull_request_field(&refs.repo, &refs.pr_number, "body")?;
+        let state = github.read_pull_request_field(&refs.repo, &refs.pr_number, "state")?;
+        let author_login = github.read_pull_request_author_login(&refs.repo, &refs.pr_number)?;
         let commits = github.read_pull_request_commits(&refs.repo, &refs.pr_number)?;
 
         Ok(Self {
@@ -79,6 +83,8 @@ impl PrSyncContext {
             origin_branch: refs.origin_branch,
             target_branch: refs.target_branch,
             trigger_kind,
+            state,
+            author_login,
             title,
             body,
             commits,
@@ -111,5 +117,21 @@ impl PrSyncContext {
         let commit_messages = self.commit_messages_text();
 
         crate::commands::ReferenceText::build_payload(&[self.body.as_str(), &commit_messages])
+    }
+
+    pub(crate) fn targets_branch(&self, branch: &str) -> bool {
+        self.target_branch == branch
+    }
+
+    pub(crate) fn targets_dev(&self) -> bool {
+        self.targets_branch("dev")
+    }
+
+    pub(crate) fn is_open(&self) -> bool {
+        self.state == "OPEN"
+    }
+
+    pub(crate) fn is_merged(&self) -> bool {
+        self.state == "MERGED"
     }
 }

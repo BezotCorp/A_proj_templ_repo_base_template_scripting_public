@@ -46,7 +46,7 @@ impl PrBodyContractSync {
     }
 
     pub(crate) fn generate_and_optionally_write(&self) -> Result<(), String> {
-        let context = self.resolve_sync_context()?;
+        let context = PrSyncContext::collect(&self.args, &self.github, &self.git)?;
         let plan = PrSyncEngine::build_contract_plan(&context, &self.git)?;
         let generated_body = plan
             .next_body
@@ -68,7 +68,7 @@ impl PrBodyContractSync {
     }
 
     pub(crate) fn guard_contract(&self) -> Result<(), String> {
-        let context = self.resolve_sync_context()?;
+        let context = PrSyncContext::collect(&self.args, &self.github, &self.git)?;
         let plan = PrSyncEngine::build_contract_plan(&context, &self.git)?;
         let expected = plan
             .next_body
@@ -81,17 +81,5 @@ impl PrBodyContractSync {
         }
 
         Ok(())
-    }
-
-    fn resolve_sync_context(&self) -> Result<PrSyncContext, String> {
-        if self
-            .args
-            .extract_reference_number("--pr", Some(ReferenceKind::PullRequest))
-            .is_none()
-        {
-            return Err("Invalid or missing pr.".to_string());
-        }
-
-        PrSyncContext::collect(&self.args, &self.github, &self.git)
     }
 }

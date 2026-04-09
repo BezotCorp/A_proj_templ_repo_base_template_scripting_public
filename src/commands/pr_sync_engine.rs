@@ -19,7 +19,7 @@ impl PrSyncEngine {
         context: &PrSyncContext,
         github: &GitHubCli,
     ) -> Result<PrSyncPlan, String> {
-        let pr_author = github.read_pull_request_author_login(&context.repo, &context.pr_number)?;
+        let pr_author = context.author_login.as_str();
         if pr_author.is_empty() {
             return Ok(PrSyncPlan::new());
         }
@@ -175,6 +175,10 @@ How to restore standard auto-close:
         Ok(PrSyncPlan::new()
             .with_body(updated_body)
             .with_comment_upsert(marker, comment_body))
+    }
+
+    pub(crate) fn collect_part_of_issue_numbers(context: &PrSyncContext) -> Vec<ReferenceNumber> {
+        Self::extract_issue_numbers(&context.payload(), ExtractAction::PartOf)
     }
 
     pub(crate) fn collect_closes_issue_numbers(context: &PrSyncContext) -> Vec<ReferenceNumber> {

@@ -36,11 +36,7 @@ impl DoneInDevStatus {
     fn on_dev_merge(&self, repo: &str, label: &str) -> Result<(), String> {
         let context = PrSyncContext::collect(&self.args, &self.github, &self.git)?;
 
-        if self
-            .github
-            .read_pull_request_field(repo, &context.pr_number, "state")?
-            != "MERGED"
-        {
+        if !context.is_merged() {
             println!("PR #{} is not merged; nothing to do.", context.pr_number);
             return Ok(());
         }

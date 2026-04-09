@@ -621,18 +621,6 @@ impl GitHubCli {
         Ok(())
     }
 
-    pub(crate) fn read_pull_request_commit_messages(
-        &self,
-        repo: &str,
-        pr_number: &str,
-    ) -> Result<Vec<String>, String> {
-        Ok(self
-            .read_pull_request_commits(repo, pr_number)?
-            .into_iter()
-            .map(|commit| commit.message)
-            .collect())
-    }
-
     pub(crate) fn read_pull_request_commits(
         &self,
         repo: &str,

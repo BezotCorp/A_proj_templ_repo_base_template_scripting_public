@@ -65,14 +65,6 @@ impl CommandArgs {
             })
     }
 
-    pub(crate) fn resolve_pull_request_number(
-        &self,
-        flag: &str,
-    ) -> Result<ReferenceNumber, String> {
-        self.extract_reference_number(flag, Some(ReferenceKind::PullRequest))
-            .ok_or_else(|| "Invalid or missing pr.".to_string())
-    }
-
     pub(crate) fn resolve_issue_number(&self, flag: &str) -> Result<ReferenceNumber, String> {
         self.extract_reference_number(flag, Some(ReferenceKind::Issue))
             .ok_or_else(|| "Invalid or missing issue.".to_string())

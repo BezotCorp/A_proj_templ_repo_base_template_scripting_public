@@ -1,8 +1,11 @@
-use crate::commands::{CommandArgs, GitHubCli, ReferenceNumber, ReferenceText};
+use crate::commands::{
+    CommandArgs, GitCli, GitHubCli, PrSyncContext, ReferenceNumber, ReferenceText,
+};
 
 pub(crate) struct DoneInDevStatus {
     pub(crate) args: CommandArgs,
     github: GitHubCli,
+    git: GitCli,
 }
 
 impl DoneInDevStatus {
@@ -10,6 +13,7 @@ impl DoneInDevStatus {
         Self {
             args,
             github: GitHubCli,
+            git: GitCli,
         }
     }
 
@@ -32,22 +36,18 @@ impl DoneInDevStatus {
     }
 
     fn on_dev_merge(&self, repo: &str, label: &str) -> Result<(), String> {
-        let pr_number = self.args.resolve_pull_request_number("--pr")?;
-        let pr_number_text = pr_number.as_string();
+        let context = PrSyncContext::collect(&self.args, &self.github, &self.git)?;
 
         if self
             .github
-            .read_pull_request_field(repo, &pr_number_text, "state")?
+            .read_pull_request_field(repo, &context.pr_number, "state")?
             != "MERGED"
         {
-            println!(
-                "PR {} is not merged; nothing to do.",
-                pr_number.show_number()
-            );
+            println!("PR #{} is not merged; nothing to do.", context.pr_number);
             return Ok(());
         }
 
-        for issue in self.read_closes_issue_numbers(repo, &pr_number_text)? {
+        for issue in self.read_closes_issue_numbers(&context) {
             let issue_number = issue.as_string();
             let issue_details = match self.github.read_issue_details(repo, &issue_number)? {
                 Some(details) => details,
@@ -104,32 +104,23 @@ impl DoneInDevStatus {
             .map_err(|error| error.to_string())
     }
 
-    fn read_closes_issue_numbers(
-        &self,
-        repo: &str,
-        pr_number: &str,
-    ) -> Result<Vec<ReferenceNumber>, String> {
-        let title = self
-            .github
-            .read_pull_request_field(repo, pr_number, "title")
-            .unwrap_or_default();
-        let body = self
-            .github
-            .read_pull_request_field(repo, pr_number, "body")
-            .unwrap_or_default();
-        let commit_messages = self
-            .github
-            .read_pull_request_commit_messages(repo, pr_number)?;
+    fn read_closes_issue_numbers(&self, context: &PrSyncContext) -> Vec<ReferenceNumber> {
+        let commit_messages = context
+            .commits
+            .iter()
+            .map(|commit| commit.message.as_str())
+            .collect::<Vec<_>>();
 
-        Ok(ReferenceText::collect_issue_references(
-            title
+        ReferenceText::collect_issue_references(
+            context
+                .title
                 .lines()
-                .chain(body.lines())
-                .chain(commit_messages.iter().map(String::as_str)),
+                .chain(context.body.lines())
+                .chain(commit_messages),
             |line| {
                 let lowered = line.to_ascii_lowercase();
                 lowered.contains("closes") || lowered.contains("fixes")
             },
-        ))
+        )
     }
 }

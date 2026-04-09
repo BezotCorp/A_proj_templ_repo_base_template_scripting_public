@@ -1,8 +1,11 @@
-use crate::commands::{CommandArgs, GitHubCli, ReferenceKind, ReferenceNumber, ReferenceText};
+use crate::commands::{
+    CommandArgs, GitCli, GitHubCli, PrSyncContext, ReferenceNumber, ReferenceText,
+};
 
 pub(crate) struct IssueReopenOnDev {
     pub(crate) args: CommandArgs,
     github: GitHubCli,
+    git: GitCli,
 }
 
 impl IssueReopenOnDev {
@@ -10,33 +13,26 @@ impl IssueReopenOnDev {
         Self {
             args,
             github: GitHubCli,
+            git: GitCli,
         }
     }
 
     pub(crate) fn run(&self) -> Result<(), String> {
         let repo = self.args.resolve_repo()?;
         let label = self.args.extract_flag_value_or("--label", "done-in-dev");
-        let pr_number = self
-            .args
-            .extract_reference_number("--pr", Some(ReferenceKind::PullRequest))
-            .ok_or_else(|| "Invalid or missing pr.".to_string())?;
-        let pr_number_text = pr_number.as_string();
+        let context = PrSyncContext::collect(&self.args, &self.github, &self.git)?;
 
-        if self
-            .github
-            .read_pull_request_field(&repo, &pr_number_text, "baseRefName")?
-            != "dev"
-        {
+        if context.target_branch != "dev" {
             println!(
-                "PR {} does not target dev; nothing to do.",
-                pr_number.show_number()
+                "PR #{} does not target dev; nothing to do.",
+                context.pr_number
             );
             return Ok(());
         }
 
         let label_exists = self.github.label_exists(&repo, &label)?;
 
-        for issue in self.read_reopen_issue_numbers(&repo, &pr_number_text)? {
+        for issue in self.read_reopen_issue_numbers(&context) {
             let issue_number = issue.as_string();
             let issue_details = match self.github.read_issue_details(&repo, &issue_number)? {
                 Some(details) => details,
@@ -60,28 +56,20 @@ impl IssueReopenOnDev {
         Ok(())
     }
 
-    fn read_reopen_issue_numbers(
-        &self,
-        repo: &str,
-        pr_number: &str,
-    ) -> Result<Vec<ReferenceNumber>, String> {
-        let title = self
-            .github
-            .read_pull_request_field(repo, pr_number, "title")
-            .unwrap_or_default();
-        let body = self
-            .github
-            .read_pull_request_field(repo, pr_number, "body")
-            .unwrap_or_default();
-        let commit_messages = self
-            .github
-            .read_pull_request_commit_messages(repo, pr_number)?;
-        Ok(ReferenceText::collect_issue_references(
-            title
+    fn read_reopen_issue_numbers(&self, context: &PrSyncContext) -> Vec<ReferenceNumber> {
+        let commit_messages = context
+            .commits
+            .iter()
+            .map(|commit| commit.message.as_str())
+            .collect::<Vec<_>>();
+
+        ReferenceText::collect_issue_references(
+            context
+                .title
                 .lines()
-                .chain(body.lines())
-                .chain(commit_messages.iter().map(String::as_str)),
+                .chain(context.body.lines())
+                .chain(commit_messages),
             |line| line.to_ascii_lowercase().contains("reopen"),
-        ))
+        )
     }
 }

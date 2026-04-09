@@ -309,25 +309,7 @@ How to restore standard auto-close:
     }
 
     fn build_issue_outcomes_section(context: &PrSyncContext) -> Result<String, String> {
-        let explicit = context.directives().explicit.clone();
-        let conflicts = context.conflicting_issue_numbers().to_vec();
-
-        let mut resolved = Vec::new();
-        let mut unresolved = Vec::new();
-
-        for issue in conflicts {
-            if let Some(decision) = explicit.get(&issue) {
-                resolved.push((issue, *decision));
-            } else if let Some(decision) = Self::resolve_issue_state_decision(context, &issue) {
-                resolved.push((issue, decision));
-            } else {
-                unresolved.push((
-                    issue,
-                    "Closes + Reopen detected without explicit decision.".to_string(),
-                ));
-            }
-        }
-
+        let report = Self::build_directive_report(context)?;
         let close_only = context.close_only_issue_numbers().to_vec();
         let reopen_only = context.reopen_only_issue_numbers().to_vec();
 
@@ -367,14 +349,15 @@ How to restore standard auto-close:
         lines.push("##### Auto-resolved".to_string());
         lines.push(String::new());
 
-        if resolved.is_empty() {
+        if report.resolved.is_empty() {
             lines.push("- No auto-resolved directive conflicts.".to_string());
         } else {
-            for (issue, decision) in resolved {
-                let action = decision.action_label();
+            for entry in &report.resolved {
+                let action = entry.decision.action_label();
                 lines.push(format!(
-                    "- {action} {issue} - Resolved via directive decision => {}.",
-                    decision.as_str()
+                    "- {action} {} - Resolved via directive decision => {}.",
+                    entry.issue,
+                    entry.decision.as_str()
                 ));
             }
         }
@@ -383,11 +366,11 @@ How to restore standard auto-close:
         lines.push("##### Not resolved".to_string());
         lines.push(String::new());
 
-        if unresolved.is_empty() {
+        if report.unresolved.is_empty() {
             lines.push("- No unresolved directive conflicts.".to_string());
         } else {
-            for (issue, reason) in unresolved {
-                lines.push(format!("- {issue}: {reason}"));
+            for entry in &report.unresolved {
+                lines.push(format!("- {}: {}", entry.issue, entry.reason));
             }
         }
 

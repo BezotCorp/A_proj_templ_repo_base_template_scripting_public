@@ -1,3 +1,5 @@
+use std::env;
+
 use crate::cli::CliError;
 use crate::commands::{ReferenceInput, ReferenceKind, ReferenceNumber};
 
@@ -68,8 +70,8 @@ impl CommandArgs {
     pub(crate) fn resolve_repo(&self) -> Result<String, String> {
         self.extract_flag_value("--repo")
             .ok()
-            .or_else(|| std::env::var("GH_REPO").ok())
-            .or_else(|| std::env::var("GITHUB_REPOSITORY").ok())
+            .or_else(|| env::var("GH_REPO").ok())
+            .or_else(|| env::var("GITHUB_REPOSITORY").ok())
             .ok_or_else(|| {
                 "Missing repository. Use --repo or GH_REPO/GITHUB_REPOSITORY.".to_string()
             })

@@ -16,3 +16,5 @@ pub(crate) const END_MARKER: &str = "<!-- directive-conflicts:end -->";
 pub(crate) const AUTO_CLOSES_START: &str = "<!-- auto-closes:start -->";
 pub(crate) const AUTO_CLOSES_END: &str = "<!-- auto-closes:end -->";
 pub(crate) const PARENT_STATUS_TITLE: &str = "### Parent Issue Status";
+pub(crate) const RUST_CARGO_TOML: &str = "Cargo.toml";
+pub(crate) const RUST_CARGO_LOCK: &str = "Cargo.lock";

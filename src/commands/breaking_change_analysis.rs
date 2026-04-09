@@ -1,5 +1,5 @@
 use crate::commands::GitCli;
-use crate::defaults::KEY_NAME_GITHUB_DIST;
+use crate::defaults::{self, KEY_NAME_GITHUB_DIST};
 use crate::regex::{
     BREAKING_CHANGE_CHECKBOX_REGEX, BREAKING_CHANGE_LABEL_REGEX, BREAKING_CHANGE_NEGATIVE_REGEX,
     BREAKING_CONVENTIONAL_COMMIT_REGEX, BREAKING_SCOPE_SUBJECT_REGEX,
@@ -132,8 +132,8 @@ impl BreakingChangeAnalysis {
     }
 
     fn is_root_crate_file(file: &str) -> bool {
-        file == "Cargo.toml"
-            || file == "Cargo.lock"
+        file == defaults::RUST_CARGO_TOML
+            || file == defaults::RUST_CARGO_LOCK
             || file.starts_with("src/")
             || file.starts_with(".cargo/")
             || file.starts_with("rust-toolchain")

@@ -74,13 +74,13 @@ impl AutomationSync {
         let (mergeable, merge_state_status) = self.read_merge_status(&repo, &pr_number)?;
 
         if mergeable == "MERGEABLE" && merge_state_status == "CLEAN" {
-            self.merge_pull_request_now(&repo, &pr_number)?;
+            self.merge_pull_request(&repo, &pr_number, false)?;
             println!(
                 "Merged sync pull request {} immediately.",
                 pr_reference.show_number()
             );
         } else {
-            self.enable_pull_request_auto_merge(&repo, &pr_number)?;
+            self.merge_pull_request(&repo, &pr_number, true)?;
             println!(
                 "Enabled auto-merge for sync pull request {}.",
                 pr_reference.show_number()
@@ -207,12 +207,8 @@ impl AutomationSync {
         Ok((mergeable, merge_state_status))
     }
 
-    fn merge_pull_request_now(&self, repo: &str, pr_number: &str) -> Result<(), String> {
-        self.github.merge_pull_request(repo, pr_number, false)
-    }
-
-    fn enable_pull_request_auto_merge(&self, repo: &str, pr_number: &str) -> Result<(), String> {
-        self.github.merge_pull_request(repo, pr_number, true)
+    fn merge_pull_request(&self, repo: &str, pr_number: &str, auto: bool) -> Result<(), String> {
+        self.github.merge_pull_request(repo, pr_number, auto)
     }
 
     fn write_github_env(&self, key: &str, value: &str) -> Result<(), String> {

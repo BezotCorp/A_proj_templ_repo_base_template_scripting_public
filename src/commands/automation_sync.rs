@@ -2,7 +2,10 @@ use std::env;
 use std::fs::OpenOptions;
 use std::io::Write;
 
-use crate::commands::{CommandArgs, GitHubCli, ReferenceInput, ReferenceKind, ReferenceNumber};
+use crate::{
+    commands::{CommandArgs, GitHubCli, ReferenceInput, ReferenceKind, ReferenceNumber},
+    defaults::{default_branch, default_development_branch},
+};
 
 pub(crate) struct AutomationSync {
     pub(crate) args: CommandArgs,
@@ -19,7 +22,9 @@ impl AutomationSync {
 
     pub(crate) fn create_or_update_sync_branch(&self) -> Result<(), String> {
         let repo = self.args.resolve_repo()?;
-        let source_branch = self.args.extract_flag_value_or("--source-branch", "main");
+        let source_branch = self
+            .args
+            .extract_flag_value_or("--source-branch", &default_branch());
         let sync_branch = self
             .args
             .extract_flag_value_or("--sync-branch", "sync/main-into-dev");
@@ -38,8 +43,12 @@ impl AutomationSync {
 
     pub(crate) fn create_sync_pull_request_if_missing(&self) -> Result<(), String> {
         let repo = self.args.resolve_repo()?;
-        let source_branch = self.args.extract_flag_value_or("--source-branch", "main");
-        let target_branch = self.args.extract_flag_value_or("--target-branch", "dev");
+        let source_branch = self
+            .args
+            .extract_flag_value_or("--source-branch", &default_branch());
+        let target_branch = self
+            .args
+            .extract_flag_value_or("--target-branch", &default_development_branch());
         let sync_branch = self
             .args
             .extract_flag_value_or("--sync-branch", "sync/main-into-dev");

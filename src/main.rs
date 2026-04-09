@@ -2,6 +2,7 @@
 //! Called from GitHub Actions workflows and shell scripts.
 mod cli;
 mod commands;
+mod defaults;
 mod regex;
 
 use crate::cli::AutomationCli;

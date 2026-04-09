@@ -1,23 +1,10 @@
-#[allow(dead_code)]
-pub(crate) struct PrSyncCommentUpsert {
-    pub(crate) marker: String,
-    pub(crate) body: String,
-}
+use crate::commands::{PrSyncCommentUpsert, PrSyncIssueAction};
 
-#[allow(dead_code)]
-pub(crate) struct PrSyncIssueLabelMutation {
-    pub(crate) issue_number: String,
-    pub(crate) label: String,
-    pub(crate) remove: bool,
-}
-
-#[allow(dead_code)]
 pub(crate) struct PrSyncPlan {
     pub(crate) next_body: Option<String>,
     pub(crate) labels_to_add: Vec<String>,
     pub(crate) comments_to_upsert: Vec<PrSyncCommentUpsert>,
-    pub(crate) issue_labels: Vec<PrSyncIssueLabelMutation>,
-    pub(crate) issues_to_reopen: Vec<String>,
+    pub(crate) issue_actions: Vec<PrSyncIssueAction>,
     pub(crate) guard_errors: Vec<String>,
 }
 
@@ -27,8 +14,7 @@ impl PrSyncPlan {
             next_body: None,
             labels_to_add: Vec::new(),
             comments_to_upsert: Vec::new(),
-            issue_labels: Vec::new(),
-            issues_to_reopen: Vec::new(),
+            issue_actions: Vec::new(),
             guard_errors: Vec::new(),
         }
     }
@@ -64,10 +50,9 @@ impl PrSyncPlan {
         issue_number: impl Into<String>,
         label: impl Into<String>,
     ) -> Self {
-        self.issue_labels.push(PrSyncIssueLabelMutation {
+        self.issue_actions.push(PrSyncIssueAction::AddLabel {
             issue_number: issue_number.into(),
             label: label.into(),
-            remove: false,
         });
         self
     }
@@ -77,30 +62,22 @@ impl PrSyncPlan {
         self
     }
 
-    pub(crate) fn with_issue_label(
+    pub(crate) fn with_issue_label_to_remove(
         mut self,
         issue_number: impl Into<String>,
         label: impl Into<String>,
-        remove: bool,
     ) -> Self {
-        self.issue_labels.push(PrSyncIssueLabelMutation {
+        self.issue_actions.push(PrSyncIssueAction::RemoveLabel {
             issue_number: issue_number.into(),
             label: label.into(),
-            remove,
         });
         self
     }
 
-    pub(crate) fn with_issue_label_to_remove(
-        self,
-        issue_number: impl Into<String>,
-        label: impl Into<String>,
-    ) -> Self {
-        self.with_issue_label(issue_number, label, true)
-    }
-
     pub(crate) fn with_issue_to_reopen(mut self, issue_number: impl Into<String>) -> Self {
-        self.issues_to_reopen.push(issue_number.into());
+        self.issue_actions.push(PrSyncIssueAction::Reopen {
+            issue_number: issue_number.into(),
+        });
         self
     }
 }

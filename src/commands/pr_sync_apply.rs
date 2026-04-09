@@ -1,4 +1,4 @@
-use crate::commands::{GitHubCli, PrSyncContext, PrSyncPlan};
+use crate::commands::{GitHubCli, PrSyncContext, PrSyncIssueAction, PrSyncPlan};
 
 pub(crate) struct PrSyncApply;
 
@@ -32,23 +32,23 @@ impl PrSyncApply {
             )?;
         }
 
-        for issue_number in &plan.issues_to_reopen {
-            github.reopen_issue(&context.repo, issue_number)?;
-        }
-
-        for issue_label in &plan.issue_labels {
-            if issue_label.remove {
-                github.remove_issue_label(
-                    &context.repo,
-                    &issue_label.issue_number,
-                    &issue_label.label,
-                )?;
-            } else {
-                github.add_issue_label(
-                    &context.repo,
-                    &issue_label.issue_number,
-                    &issue_label.label,
-                )?;
+        for issue_action in &plan.issue_actions {
+            match issue_action {
+                PrSyncIssueAction::AddLabel {
+                    issue_number,
+                    label,
+                } => {
+                    github.add_issue_label(&context.repo, issue_number, label)?;
+                }
+                PrSyncIssueAction::RemoveLabel {
+                    issue_number,
+                    label,
+                } => {
+                    github.remove_issue_label(&context.repo, issue_number, label)?;
+                }
+                PrSyncIssueAction::Reopen { issue_number } => {
+                    github.reopen_issue(&context.repo, issue_number)?;
+                }
             }
         }
 

@@ -1,17 +1,17 @@
-use crate::commands::{CommandArgs, GitHubCli, PrBodyContractSync};
+use crate::commands::{CommandArgs, GitCli, GitHubCli, PrSyncApply, PrSyncContext, PrSyncEngine};
 
 pub(crate) struct PullRequestAutomation {
     pub(crate) args: CommandArgs,
     github: GitHubCli,
-    pr_body_contract_sync: PrBodyContractSync,
+    git: GitCli,
 }
 
 impl PullRequestAutomation {
     pub(crate) fn new(args: CommandArgs) -> Self {
         Self {
-            args: args.clone(),
+            args,
             github: GitHubCli,
-            pr_body_contract_sync: PrBodyContractSync::new(args),
+            git: GitCli,
         }
     }
 
@@ -52,13 +52,28 @@ impl PullRequestAutomation {
                 .as_string()
         };
 
-        self.github
-            .add_pull_request_labels(&repo, &pr_number, &["pull-request"])?;
+        let args = CommandArgs::new(vec![
+            "automation".to_string(),
+            "generate-pr-description".to_string(),
+            "--repo".to_string(),
+            repo.clone(),
+            "--pr".to_string(),
+            pr_number.clone(),
+            "--base".to_string(),
+            base_ref.clone(),
+            "--head".to_string(),
+            head_ref.clone(),
+            "--worktree".to_string(),
+            worktree.clone(),
+            "--trigger-kind".to_string(),
+            "manual".to_string(),
+        ]);
+        let context = PrSyncContext::collect(&args, &self.github, &self.git)?;
+        let plan = PrSyncEngine::build_contract_plan(&context, &self.git)?
+            .with_label_to_add("pull-request");
+        PrSyncApply::apply(&self.github, &context, &plan)?;
 
-        self.pr_body_contract_sync
-            .generate_and_write_for(&repo, &pr_number, &base_ref, &head_ref, &worktree)?;
-
-        println!("Pull request body synchronized for #{}.", pr_number);
+        println!("Pull request synchronized for #{}.", pr_number);
 
         Ok(())
     }

@@ -29,6 +29,11 @@ impl PrSyncPlan {
         self
     }
 
+    pub(crate) fn with_label_to_add(mut self, label: impl Into<String>) -> Self {
+        self.labels_to_add.push(label.into());
+        self
+    }
+
     pub(crate) fn with_comment_upsert(mut self, marker: String, body: String) -> Self {
         self.comments_to_upsert
             .push(PrSyncCommentUpsert { marker, body });

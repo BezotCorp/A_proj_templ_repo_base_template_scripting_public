@@ -85,35 +85,6 @@ impl PrBodyContractSync {
         Ok(())
     }
 
-    pub(crate) fn generate_and_write_for(
-        &self,
-        repo: &str,
-        pr_number: &str,
-        base_ref: &str,
-        head_ref: &str,
-        worktree: &str,
-    ) -> Result<(), String> {
-        let args = CommandArgs::new(vec![
-            "automation".to_string(),
-            "generate-pr-description".to_string(),
-            "--repo".to_string(),
-            repo.to_string(),
-            "--pr".to_string(),
-            pr_number.to_string(),
-            "--base".to_string(),
-            base_ref.to_string(),
-            "--head".to_string(),
-            head_ref.to_string(),
-            "--worktree".to_string(),
-            worktree.to_string(),
-            "--trigger-kind".to_string(),
-            "manual".to_string(),
-        ]);
-        let context = PrSyncContext::collect(&args, &self.github, &self.git)?;
-        let plan = PrSyncEngine::build_contract_plan(&context, &self.git)?;
-        PrSyncApply::apply(&self.github, &context, &plan)
-    }
-
     pub(crate) fn guard_contract(&self) -> Result<(), String> {
         let context = self.resolve_sync_context()?;
         let plan = PrSyncEngine::build_contract_plan(&context, &self.git)?;

@@ -3,13 +3,17 @@ use std::fs::OpenOptions;
 use std::io::Write;
 
 use crate::{
-    commands::{CommandArgs, GitHubCli, ReferenceInput, ReferenceKind, ReferenceNumber},
+    commands::{
+        CommandArgs, GitCli, GitHubCli, PrSyncApply, PrSyncContext, PrSyncPlan, ReferenceInput,
+        ReferenceKind, ReferenceNumber,
+    },
     defaults::{default_branch, default_development_branch},
 };
 
 pub(crate) struct AutomationSync {
     pub(crate) args: CommandArgs,
     github: GitHubCli,
+    git: GitCli,
 }
 
 impl AutomationSync {
@@ -17,6 +21,7 @@ impl AutomationSync {
         Self {
             args,
             github: GitHubCli,
+            git: GitCli,
         }
     }
 
@@ -79,7 +84,7 @@ impl AutomationSync {
         let pr_reference = self.resolve_pr_number(&repo)?;
         let pr_number = pr_reference.as_string();
 
-        self.add_sync_pull_request_labels(&repo, &pr_number)?;
+        self.apply_sync_pull_request_labels(&repo, &pr_number)?;
         let (mergeable, merge_state_status) = self.read_merge_status(&repo, &pr_number)?;
 
         if mergeable == "MERGEABLE" && merge_state_status == "CLEAN" {
@@ -200,9 +205,22 @@ impl AutomationSync {
             .ok_or_else(|| "Failed to resolve created sync pull request number.".to_string())
     }
 
-    fn add_sync_pull_request_labels(&self, repo: &str, pr_number: &str) -> Result<(), String> {
-        self.github
-            .add_pull_request_labels(repo, pr_number, &["automation", "pull-request"])
+    fn apply_sync_pull_request_labels(&self, repo: &str, pr_number: &str) -> Result<(), String> {
+        let args = CommandArgs::new(vec![
+            "automation".to_string(),
+            "sync-pull-request".to_string(),
+            "--repo".to_string(),
+            repo.to_string(),
+            "--pr".to_string(),
+            pr_number.to_string(),
+            "--trigger-kind".to_string(),
+            "manual".to_string(),
+        ]);
+        let context = PrSyncContext::collect(&args, &self.github, &self.git)?;
+        let plan = PrSyncPlan::new()
+            .with_label_to_add("automation")
+            .with_label_to_add("pull-request");
+        PrSyncApply::apply(&self.github, &context, &plan)
     }
 
     fn read_merge_status(&self, repo: &str, pr_number: &str) -> Result<(String, String), String> {

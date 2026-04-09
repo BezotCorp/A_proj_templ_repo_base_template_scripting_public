@@ -14,6 +14,15 @@ impl PrSyncApply {
             github.update_pull_request_body(&context.repo, &context.pr_number, body)?;
         }
 
+        if !plan.labels_to_add.is_empty() {
+            let labels = plan
+                .labels_to_add
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>();
+            github.add_pull_request_labels(&context.repo, &context.pr_number, &labels)?;
+        }
+
         for comment in &plan.comments_to_upsert {
             github.upsert_issue_comment_by_marker(
                 &context.repo,

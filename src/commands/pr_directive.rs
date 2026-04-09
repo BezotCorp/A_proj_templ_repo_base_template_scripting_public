@@ -2,9 +2,39 @@ use std::collections::{HashMap, HashSet};
 
 use crate::regex::{DIRECTIVE_DECISION_REGEX, ISSUE_DIRECTIVE_EVENT_REGEX};
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(crate) enum DirectiveDecision {
+    Close,
+    Reopen,
+}
+
+impl DirectiveDecision {
+    fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "close" => Some(Self::Close),
+            "reopen" => Some(Self::Reopen),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Close => "close",
+            Self::Reopen => "reopen",
+        }
+    }
+
+    pub(crate) fn action_label(self) -> &'static str {
+        match self {
+            Self::Close => "Closes",
+            Self::Reopen => "Reopen",
+        }
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct ParsedPrDirectives {
-    pub(crate) explicit: HashMap<String, String>,
+    pub(crate) explicit: HashMap<String, DirectiveDecision>,
     pub(crate) closing: HashSet<String>,
     pub(crate) reopening: HashSet<String>,
 }
@@ -28,9 +58,11 @@ impl PrDirective {
             let issue = capture.get(1).map(|m| m.as_str()).unwrap_or("").to_string();
             let decision = capture
                 .get(2)
-                .map(|m| m.as_str().to_ascii_lowercase())
-                .unwrap_or_default();
-            if !issue.is_empty() && !decision.is_empty() {
+                .map(|m| m.as_str())
+                .and_then(DirectiveDecision::parse);
+            if !issue.is_empty()
+                && let Some(decision) = decision
+            {
                 explicit.insert(issue, decision);
             }
         }

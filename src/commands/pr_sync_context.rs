@@ -4,8 +4,8 @@ use regex::Regex;
 
 use crate::commands::pr_directive::ParsedPrDirectives;
 use crate::commands::{
-    CommandArgs, GitCli, GitHubCli, IssueDetails, PrDirective, PullRequestCommit, ReferenceKind,
-    ReferenceNumber, ReferenceText,
+    CommandArgs, DirectiveDecision, GitCli, GitHubCli, IssueDetails, PrDirective,
+    PullRequestCommit, ReferenceKind, ReferenceNumber, ReferenceText,
 };
 use crate::defaults;
 
@@ -48,7 +48,7 @@ pub(crate) struct PrSyncDirectiveFacts {
     pub(crate) conflicting_issue_numbers: Vec<String>,
     pub(crate) close_only_issue_numbers: Vec<String>,
     pub(crate) reopen_only_issue_numbers: Vec<String>,
-    pub(crate) inferred_decisions: HashMap<String, String>,
+    pub(crate) inferred_decisions: HashMap<String, DirectiveDecision>,
 }
 
 #[allow(dead_code)]
@@ -185,7 +185,7 @@ impl PrSyncContext {
 
     fn collect_inferred_decisions(
         body_and_commit_payload: &str,
-    ) -> Result<HashMap<String, String>, String> {
+    ) -> Result<HashMap<String, DirectiveDecision>, String> {
         let mut inferred_decisions = HashMap::new();
         let event_re = crate::regex::ISSUE_DIRECTIVE_EVENT_REGEX
             .as_ref()
@@ -204,13 +204,13 @@ impl PrSyncContext {
 
             match action.as_str() {
                 "closes" | "fixes" => {
-                    inferred_decisions.insert(issue, "close".to_string());
+                    inferred_decisions.insert(issue, DirectiveDecision::Close);
                 }
                 "reopen" | "reopens" => {
-                    inferred_decisions.insert(issue, "reopen".to_string());
+                    inferred_decisions.insert(issue, DirectiveDecision::Reopen);
                 }
                 "cancel-closes" => {
-                    if inferred_decisions.get(&issue).map(String::as_str) == Some("close") {
+                    if inferred_decisions.get(&issue) == Some(&DirectiveDecision::Close) {
                         inferred_decisions.remove(&issue);
                     }
                 }
@@ -423,7 +423,7 @@ impl PrSyncContext {
         &self.scan.directive_facts.reopen_only_issue_numbers
     }
 
-    pub(crate) fn inferred_decisions(&self) -> &HashMap<String, String> {
+    pub(crate) fn inferred_decisions(&self) -> &HashMap<String, DirectiveDecision> {
         &self.scan.directive_facts.inferred_decisions
     }
 

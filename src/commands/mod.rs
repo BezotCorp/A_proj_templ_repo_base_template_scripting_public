@@ -57,7 +57,7 @@ pub(crate) use parent_guard::ParentGuard;
 pub(crate) use pr_auto_closes_enrichment::PrAutoClosesEnrichment;
 pub(crate) use pr_body_contract_sync::PrBodyContractSync;
 pub(crate) use pr_closure_neutralizer::PrClosureNeutralizer;
-pub(crate) use pr_directive::PrDirective;
+pub(crate) use pr_directive::{DirectiveDecision, PrDirective};
 pub(crate) use pr_directive_conflict_guard::PrDirectiveConflictGuard;
 pub(crate) use pr_sync_apply::PrSyncApply;
 pub(crate) use pr_sync_context::PrSyncContext;

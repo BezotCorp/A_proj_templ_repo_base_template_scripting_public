@@ -6,8 +6,8 @@ use crate::commands::pr_sync_context::PrSyncContext;
 use crate::commands::pr_sync_plan::PrSyncPlan;
 use crate::commands::validation_gate_status::ValidationGateState;
 use crate::commands::{
-    BreakingChangeAnalysis, GitCli, GitHubCli, ManagedBodyBlock, PullRequestCommit, ReferenceKind,
-    ReferenceNumber,
+    BreakingChangeAnalysis, DirectiveDecision, GitCli, GitHubCli, ManagedBodyBlock,
+    PullRequestCommit, ReferenceKind, ReferenceNumber,
 };
 use crate::defaults;
 use crate::regex::ISSUE_DIRECTIVE_EVENT_REGEX;
@@ -317,9 +317,9 @@ How to restore standard auto-close:
 
         for issue in conflicts {
             if let Some(decision) = explicit.get(&issue) {
-                resolved.push((issue, decision.clone()));
+                resolved.push((issue, *decision));
             } else if let Some(decision) = Self::resolve_issue_state_decision(context, &issue) {
-                resolved.push((issue, decision.to_string()));
+                resolved.push((issue, decision));
             } else {
                 unresolved.push((
                     issue,
@@ -371,13 +371,10 @@ How to restore standard auto-close:
             lines.push("- No auto-resolved directive conflicts.".to_string());
         } else {
             for (issue, decision) in resolved {
-                let action = if decision == "close" {
-                    "Closes"
-                } else {
-                    "Reopen"
-                };
+                let action = decision.action_label();
                 lines.push(format!(
-                    "- {action} {issue} - Resolved via directive decision => {decision}."
+                    "- {action} {issue} - Resolved via directive decision => {}.",
+                    decision.as_str()
                 ));
             }
         }
@@ -548,20 +545,20 @@ How to restore standard auto-close:
             if let Some(decision) = explicit_decision.get(&issue) {
                 resolved.push(DirectiveResolution {
                     issue,
-                    decision: decision.clone(),
+                    decision: *decision,
                     origin: DataSource::ExplicitDirective,
                 });
             } else if let Some(decision) = Self::resolve_issue_state_decision(context, &issue) {
                 resolved.push(DirectiveResolution {
                     issue,
-                    decision: decision.to_string(),
+                    decision,
                     origin: DataSource::IssueState,
                 });
             } else if allow_inferred {
                 if let Some(decision) = context.inferred_decisions().get(&issue) {
                     resolved.push(DirectiveResolution {
                         issue,
-                        decision: decision.clone(),
+                        decision: *decision,
                         origin: DataSource::InferredFromLatestDirective,
                     });
                 }
@@ -592,19 +589,22 @@ How to restore standard auto-close:
         })
     }
 
-    fn resolve_issue_state_decision(context: &PrSyncContext, issue: &str) -> Option<&'static str> {
+    fn resolve_issue_state_decision(
+        context: &PrSyncContext,
+        issue: &str,
+    ) -> Option<DirectiveDecision> {
         let snapshot = context.issue_snapshot(issue)?;
 
         if snapshot.is_closed() {
-            return Some("reopen");
+            return Some(DirectiveDecision::Reopen);
         }
 
         if snapshot.has_done_in_dev_label {
-            return Some("reopen");
+            return Some(DirectiveDecision::Reopen);
         }
 
         if snapshot.is_open() {
-            return Some("close");
+            return Some(DirectiveDecision::Close);
         }
 
         None
@@ -616,7 +616,7 @@ How to restore standard auto-close:
         for issue in report
             .resolved
             .iter()
-            .filter(|entry| entry.decision == "close")
+            .filter(|entry| entry.decision == DirectiveDecision::Close)
             .map(|entry| entry.issue.as_str())
         {
             updated_body = reject_reopen_issue(&updated_body, issue);
@@ -730,7 +730,7 @@ impl DataSource {
 #[derive(Clone)]
 struct DirectiveResolution {
     issue: String,
-    decision: String,
+    decision: DirectiveDecision,
     origin: DataSource,
 }
 
@@ -783,7 +783,7 @@ fn build_conflict_block(report: &DirectiveReport) -> String {
             lines.push(format!(
                 "- {} => {} ({})",
                 entry.issue,
-                entry.decision,
+                entry.decision.as_str(),
                 entry.origin.as_str()
             ));
         }

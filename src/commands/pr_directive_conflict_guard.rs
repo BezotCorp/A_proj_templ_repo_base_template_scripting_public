@@ -2,13 +2,13 @@ use std::collections::{HashMap, HashSet};
 
 use regex::Regex;
 
-use crate::commands::{
-    CommandArgs, GitCli, GitHubCli, ManagedBodyBlock, PrDirective, PrSyncApply, PrSyncContext,
-    PrSyncPlan, ReferenceText,
+use crate::{
+    commands::{
+        CommandArgs, GitCli, GitHubCli, ManagedBodyBlock, PrDirective, PrSyncApply, PrSyncContext,
+        PrSyncPlan, ReferenceText,
+    },
+    defaults,
 };
-
-const START_MARKER: &str = "<!-- directive-conflicts:start -->";
-const END_MARKER: &str = "<!-- directive-conflicts:end -->";
 
 pub(crate) struct PrDirectiveConflictGuard {
     pub(crate) args: CommandArgs,
@@ -161,7 +161,12 @@ impl PrDirectiveConflictGuard {
             .intersection(&reopen_requested)
             .cloned()
             .collect::<Vec<_>>();
-        conflicting.sort_by_key(|issue| issue.trim_start_matches('#').parse::<u64>().unwrap_or(0));
+        conflicting.sort_by_key(|issue| {
+            issue
+                .trim_start_matches(defaults::PREFIX_ISSUE_AND_PR)
+                .parse::<u64>()
+                .unwrap_or(0)
+        });
 
         let mut resolved = Vec::new();
         let mut unresolved = Vec::new();
@@ -249,7 +254,7 @@ fn reject_reopen_issue(body: &str, issue: &str) -> String {
 }
 
 fn remove_conflict_block(body: &str) -> String {
-    ManagedBodyBlock::remove(body, START_MARKER, END_MARKER)
+    ManagedBodyBlock::remove(body, defaults::START_MARKER, defaults::END_MARKER)
 }
 
 fn build_conflict_block(report: &DirectiveReport) -> String {
@@ -258,7 +263,7 @@ fn build_conflict_block(report: &DirectiveReport) -> String {
     }
 
     let mut lines = vec![
-        START_MARKER.to_string(),
+        defaults::START_MARKER.to_string(),
         "### Issue Directive Decisions".to_string(),
     ];
 
@@ -285,6 +290,6 @@ fn build_conflict_block(report: &DirectiveReport) -> String {
         lines.push("- `Directive Decision: #<issue> => reopen`".to_string());
     }
 
-    lines.push(END_MARKER.to_string());
+    lines.push(defaults::END_MARKER.to_string());
     lines.join("\n")
 }

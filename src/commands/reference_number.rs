@@ -1,4 +1,4 @@
-use crate::commands::ReferenceKind;
+use crate::{commands::ReferenceKind, defaults::PREFIX_ISSUE_AND_PR};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct ReferenceNumber {
@@ -13,7 +13,7 @@ impl ReferenceNumber {
 
     pub(crate) fn parse(raw: &str) -> Option<Self> {
         let trimmed = raw.trim();
-        let number = trimmed.trim_start_matches('#');
+        let number = trimmed.trim_start_matches(PREFIX_ISSUE_AND_PR);
 
         if number.is_empty() {
             return None;

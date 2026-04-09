@@ -4,6 +4,7 @@ use crate::commands::pr_sync_context::PrSyncContext;
 use crate::commands::pr_sync_plan::PrSyncPlan;
 use crate::commands::validation_gate_status::ValidationGateState;
 use crate::commands::{BreakingChangeAnalysis, GitCli, PrDirective, PullRequestCommit};
+use crate::defaults;
 use crate::regex::ISSUE_DIRECTIVE_EVENT_REGEX;
 
 pub(crate) struct PrSyncEngine;
@@ -299,7 +300,10 @@ impl PrSyncEngine {
 }
 
 fn sort_issue_number(issue: &str) -> u64 {
-    issue.trim_start_matches('#').parse::<u64>().unwrap_or(0)
+    issue
+        .trim_start_matches(defaults::PREFIX_ISSUE_AND_PR)
+        .parse::<u64>()
+        .unwrap_or(0)
 }
 
 fn issue_directive_only_line(line: &str) -> bool {

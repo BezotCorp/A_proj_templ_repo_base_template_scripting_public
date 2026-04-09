@@ -31,9 +31,19 @@ impl CommandArgs {
         Err(CliError::Usage("flag is required"))
     }
 
-    pub(crate) fn extract_flag_value_or(&self, flag: &str, default: &str) -> String {
-        self.extract_flag_value(flag)
-            .unwrap_or_else(|_| default.to_string())
+    pub(crate) fn extract_flag_value_or<'a>(&'a self, flag: &str, default: &'a str) -> &'a str {
+        let mut i = 0;
+        while i < self.args.len() {
+            match self.args.get(i).map(String::as_str) {
+                Some(f) if f == flag => {
+                    i += 1;
+                    return self.args.get(i).map(String::as_str).unwrap_or(default);
+                }
+                Some(_) => i += 1,
+                None => break,
+            }
+        }
+        default
     }
 
     pub(crate) fn extract_reference_number(

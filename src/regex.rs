@@ -18,6 +18,9 @@ pub(crate) static ISSUE_DIRECTIVE_EVENT_REGEX: LazyLock<Result<Regex, regex::Err
         Regex::new(r"(?i)\b(cancel-closes|closes|fixes|reopen|reopens)\b\s+(rejected\s+)?(#\d+)")
     });
 
+pub(crate) static REFERENCE_IN_TEXT_REGEX: LazyLock<Result<Regex, regex::Error>> =
+    LazyLock::new(|| Regex::new(r"(?:^|[^\w])#?(\d+)\b"));
+
 pub(crate) static BREAKING_CHANGE_CHECKBOX_REGEX: LazyLock<Result<Regex, regex::Error>> =
     LazyLock::new(|| Regex::new(r"(?im)^\s*-\s*\[[xX]\]\s*breaking[\s_-]*change(?:\s|$)"));
 

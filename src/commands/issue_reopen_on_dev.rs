@@ -30,7 +30,7 @@ impl IssueReopenOnDev {
             return Ok(());
         }
 
-        let label_exists = self.github.label_exists(&repo, &label)?;
+        let label_exists = self.github.label_exists(&repo, label)?;
 
         for issue in self.read_reopen_issue_numbers(&context) {
             let issue_number = issue.as_string();
@@ -46,9 +46,9 @@ impl IssueReopenOnDev {
                 println!("Issue {}: already open.", issue.show_number());
             }
 
-            if label_exists && self.github.issue_has_label(&repo, &issue_number, &label)? {
+            if label_exists && self.github.issue_has_label(&repo, &issue_number, label)? {
                 self.github
-                    .remove_issue_label(&repo, &issue_number, &label)?;
+                    .remove_issue_label(&repo, &issue_number, label)?;
                 println!("Issue {}: removed '{}'.", issue.show_number(), label);
             }
         }

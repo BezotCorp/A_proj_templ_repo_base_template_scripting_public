@@ -21,14 +21,14 @@ impl DoneInDevStatus {
         let repo = self.args.resolve_repo()?;
         let label = self.args.extract_flag_value_or("--label", "done-in-dev");
 
-        if !self.github.label_exists(&repo, &label)? {
+        if !self.github.label_exists(&repo, label)? {
             println!("Label '{label}' does not exist in {repo}; skipping.");
             return Ok(());
         }
 
         match self.resolve_mode()?.as_str() {
-            "on-dev-merge" => self.on_dev_merge(&repo, &label),
-            "on-issue-closed" => self.on_issue_closed(&repo, &label),
+            "on-dev-merge" => self.on_dev_merge(&repo, label),
+            "on-issue-closed" => self.on_issue_closed(&repo, label),
             other => Err(format!(
                 "Unsupported --mode '{other}'. Expected on-dev-merge or on-issue-closed."
             )),

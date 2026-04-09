@@ -7,7 +7,10 @@ use crate::{
         CommandArgs, GitCli, GitHubCli, PrSyncApply, PrSyncContext, PrSyncPlan, ReferenceInput,
         ReferenceKind, ReferenceNumber,
     },
-    defaults::{DEFAULT_BRANCH, DEFAULT_DEVELOPMENT_BRANCH},
+    defaults::{
+        DEFAULT_BRANCH, DEFAULT_DEVELOPMENT_BRANCH, FLAG_SOURCE_BRANCH, FLAG_SYNC_BRANCH,
+        FLAG_TARGET_BRANCH,
+    },
 };
 
 pub(crate) struct AutomationSync {
@@ -29,13 +32,13 @@ impl AutomationSync {
         let repo = self.args.resolve_repo()?;
         let source_branch = self.resolve_source_branch();
         let sync_branch = self.resolve_sync_branch();
-        let source_sha = self.read_branch_sha(&repo, &source_branch)?;
+        let source_sha = self.read_branch_sha(&repo, source_branch)?;
 
-        if self.sync_branch_exists(&repo, &sync_branch)? {
-            self.update_sync_branch(&repo, &sync_branch, &source_sha)?;
+        if self.sync_branch_exists(&repo, sync_branch)? {
+            self.update_sync_branch(&repo, sync_branch, &source_sha)?;
             println!("Updated sync branch '{sync_branch}' from '{source_branch}' ({source_sha}).");
         } else {
-            self.create_sync_branch(&repo, &sync_branch, &source_sha)?;
+            self.create_sync_branch(&repo, sync_branch, &source_sha)?;
             println!("Created sync branch '{sync_branch}' from '{source_branch}' ({source_sha}).");
         }
 
@@ -49,7 +52,7 @@ impl AutomationSync {
         let sync_branch = self.resolve_sync_branch();
 
         if let Some(pr_reference) =
-            self.find_existing_sync_pull_request(&repo, &sync_branch, &target_branch)?
+            self.find_existing_sync_pull_request(&repo, sync_branch, target_branch)?
         {
             println!(
                 "Sync pull request already exists: {}",
@@ -60,8 +63,8 @@ impl AutomationSync {
         }
 
         let pr_url =
-            self.create_sync_pull_request(&repo, &sync_branch, &target_branch, &source_branch)?;
-        let pr_reference = self.resolve_created_sync_pull_request(&repo, &sync_branch, &pr_url)?;
+            self.create_sync_pull_request(&repo, sync_branch, target_branch, source_branch)?;
+        let pr_reference = self.resolve_created_sync_pull_request(&repo, sync_branch, &pr_url)?;
 
         println!("Created sync pull request: {pr_url}");
         self.write_github_env("PR_NUMBER", &pr_reference.as_string())?;
@@ -94,19 +97,19 @@ impl AutomationSync {
         Ok(())
     }
 
-    fn resolve_source_branch(&self) -> String {
+    fn resolve_source_branch(&self) -> &str {
         self.args
-            .extract_flag_value_or("--source-branch", DEFAULT_BRANCH)
+            .extract_flag_value_or(FLAG_SOURCE_BRANCH, DEFAULT_BRANCH)
     }
 
-    fn resolve_target_branch(&self) -> String {
+    fn resolve_target_branch(&self) -> &str {
         self.args
-            .extract_flag_value_or("--target-branch", DEFAULT_DEVELOPMENT_BRANCH)
+            .extract_flag_value_or(FLAG_TARGET_BRANCH, DEFAULT_DEVELOPMENT_BRANCH)
     }
 
-    fn resolve_sync_branch(&self) -> String {
+    fn resolve_sync_branch(&self) -> &str {
         self.args
-            .extract_flag_value_or("--sync-branch", "sync/main-into-dev")
+            .extract_flag_value_or(FLAG_SYNC_BRANCH, "sync/main-into-dev")
     }
 
     fn resolve_pr_number(&self, repo: &str) -> Result<ReferenceNumber, String> {

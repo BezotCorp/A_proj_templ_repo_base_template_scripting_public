@@ -1,8 +1,9 @@
 use std::collections::HashSet;
 
-use crate::commands::{CommandArgs, GitHubCli, ReferenceInput, ReferenceKind, ReferenceNumber};
-
-const PARENT_STATUS_TITLE: &str = "### Parent Issue Status";
+use crate::{
+    commands::{CommandArgs, GitHubCli, ReferenceInput, ReferenceKind, ReferenceNumber},
+    defaults,
+};
 
 struct ParentCommentStats<'a> {
     total: usize,
@@ -220,7 +221,7 @@ impl ParentGuard {
         let mut comment = format!(
             "<!-- parent-issue-status:{} -->\n{}\nParent: {}\n\n- Required children detected: {}\n- Closed: {}\n- Open: {}\n\n",
             parent.as_string(),
-            PARENT_STATUS_TITLE,
+            defaults::PARENT_STATUS_TITLE,
             parent.show_number(),
             stats.total,
             stats.closed_count,

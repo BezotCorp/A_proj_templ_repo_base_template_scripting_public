@@ -26,7 +26,7 @@ impl MarkdownlintAutomation {
             return Err("Missing --base-sha".to_string());
         }
 
-        let modified_files = self.list_modified_markdown_files(&worktree, &base_sha)?;
+        let modified_files = self.list_modified_markdown_files(worktree, base_sha)?;
 
         if modified_files.is_empty() {
             println!("No Markdown files modified. Skipping linting.");
@@ -35,7 +35,7 @@ impl MarkdownlintAutomation {
             return Ok(());
         }
 
-        if self.run_markdownlint(&worktree, &modified_files, false)? {
+        if self.run_markdownlint(worktree, &modified_files, false)? {
             println!("Markdown files already clean.");
             self.github_actions.write_output("has_issues", "false")?;
             self.github_actions.write_output("has_changes", "false")?;
@@ -43,8 +43,8 @@ impl MarkdownlintAutomation {
         }
 
         println!("Markdown issues detected. Applying automatic fixes.");
-        let _ = self.run_markdownlint(&worktree, &modified_files, true)?;
-        let has_changes = self.has_diff(&worktree)?;
+        let _ = self.run_markdownlint(worktree, &modified_files, true)?;
+        let has_changes = self.has_diff(worktree)?;
 
         self.github_actions.write_output("has_issues", "true")?;
         self.github_actions

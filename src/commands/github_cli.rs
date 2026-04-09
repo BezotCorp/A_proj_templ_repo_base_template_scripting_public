@@ -2,6 +2,8 @@ use std::process::{Command, Output};
 
 use serde_json::Value;
 
+use crate::defaults::GITHUB_COMMAND;
+
 use crate::commands::{
     IssueDetails, PullRequestCommit, ReferenceInput, ReferenceKind, ReferenceNumber,
     milestone_summary::MilestoneSummary,
@@ -765,7 +767,7 @@ impl GitHubCli {
     }
 
     fn execute_gh(&self, args: &[&str]) -> Result<Output, String> {
-        Command::new("gh")
+        Command::new(GITHUB_COMMAND)
             .args(args)
             .output()
             .map_err(|error| format!("Failed to execute gh {:?}: {error}", args))

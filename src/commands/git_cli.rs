@@ -1,5 +1,7 @@
 use std::process::Command;
 
+use crate::defaults::GIT_COMMAND;
+
 pub(crate) struct GitCli;
 
 impl GitCli {
@@ -8,7 +10,7 @@ impl GitCli {
         worktree: &str,
         range: &str,
     ) -> Result<Vec<(String, String, String)>, String> {
-        let output = Command::new("git")
+        let output = Self::git_command()
             .args(["log", "--format=%H%x1f%s%x1f%b%x1e", range])
             .current_dir(worktree)
             .output()
@@ -39,7 +41,7 @@ impl GitCli {
         base_ref: &str,
         head_ref: &str,
     ) -> Result<(), String> {
-        let output = Command::new("git")
+        let output = Self::git_command()
             .args([
                 "fetch",
                 "--no-tags",
@@ -67,7 +69,7 @@ impl GitCli {
         worktree: &str,
         range: &str,
     ) -> Result<Vec<String>, String> {
-        let output = Command::new("git")
+        let output = Self::git_command()
             .args(["diff", "--name-only", range])
             .current_dir(worktree)
             .output()
@@ -91,7 +93,7 @@ impl GitCli {
         range: &str,
         diff_filter: &str,
     ) -> Result<Vec<String>, String> {
-        let output = Command::new("git")
+        let output = Self::git_command()
             .args([
                 "diff",
                 "--name-only",
@@ -115,7 +117,7 @@ impl GitCli {
     }
 
     pub(crate) fn has_diff(&self, worktree: &str) -> Result<bool, String> {
-        let output = Command::new("git")
+        let output = Self::git_command()
             .args(["diff", "--quiet"])
             .current_dir(worktree)
             .output()
@@ -124,30 +126,7 @@ impl GitCli {
         Ok(!output.status.success())
     }
 
-    pub(crate) fn rustfmt_files(
-        &self,
-        worktree: &str,
-        files: &[String],
-        check_only: bool,
-    ) -> Result<bool, String> {
-        if files.is_empty() {
-            return Ok(true);
-        }
-
-        let mut args = vec!["--edition", "2024"];
-        if check_only {
-            args.push("--check");
-        }
-        for file in files {
-            args.push(file);
-        }
-
-        let output = Command::new("rustfmt")
-            .args(args)
-            .current_dir(worktree)
-            .output()
-            .map_err(|error| format!("Failed to execute rustfmt: {error}"))?;
-
-        Ok(output.status.success())
+    fn git_command() -> Command {
+        Command::new(GIT_COMMAND)
     }
 }

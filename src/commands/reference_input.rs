@@ -1,6 +1,7 @@
-use regex::Regex;
-
-use crate::commands::{ReferenceInputValue, ReferenceKind, ReferenceNumber};
+use crate::{
+    commands::{ReferenceInputValue, ReferenceKind, ReferenceNumber},
+    regex::REFERENCE_IN_TEXT_REGEX,
+};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct ReferenceInput {
@@ -57,7 +58,9 @@ impl ReferenceInput {
     }
 
     pub(crate) fn find_in_text(text: &str, kind: Option<ReferenceKind>) -> Vec<ReferenceNumber> {
-        let regex = Regex::new(r"(?:^|[^\w])#?(\d+)\b").expect("reference regex must compile");
+        let Ok(regex) = &*REFERENCE_IN_TEXT_REGEX else {
+            return Vec::new();
+        };
 
         regex
             .captures_iter(text)

@@ -1,4 +1,7 @@
-use crate::commands::{CommandArgs, GitCli, GitHubCli, PrSyncApply, PrSyncContext, PrSyncEngine};
+use crate::{
+    commands::{CommandArgs, GitCli, GitHubCli, PrSyncApply, PrSyncContext, PrSyncEngine},
+    defaults,
+};
 
 pub(crate) struct PullRequestAutomation {
     pub(crate) args: CommandArgs,
@@ -64,7 +67,7 @@ impl PullRequestAutomation {
             "--head".to_string(),
             head_ref.clone(),
             "--worktree".to_string(),
-            worktree.clone(),
+            worktree.to_string(),
             "--trigger-kind".to_string(),
             "manual".to_string(),
         ]);
@@ -73,7 +76,11 @@ impl PullRequestAutomation {
             .with_label_to_add("pull-request");
         PrSyncApply::apply(&self.github, &context, &plan)?;
 
-        println!("Pull request synchronized for #{}.", pr_number);
+        println!(
+            "Pull request synchronized for {}{}.",
+            defaults::PREFIX_ISSUE_AND_PR,
+            pr_number
+        );
 
         Ok(())
     }

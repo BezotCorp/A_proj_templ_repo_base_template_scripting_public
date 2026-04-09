@@ -132,7 +132,7 @@ impl PrClosureNeutralizer {
     pub(crate) fn write_skip_check_output(&self) -> Result<(), String> {
         let previous = self.args.extract_flag_value_or("--previous-body", "");
         let current = self.args.extract_flag_value_or("--current-body", "");
-        let skip = normalize_skip_body(&previous)? == normalize_skip_body(&current)?;
+        let skip = normalize_skip_body(previous)? == normalize_skip_body(current)?;
         self.github_actions
             .write_output("skip", if skip { "true" } else { "false" })
     }

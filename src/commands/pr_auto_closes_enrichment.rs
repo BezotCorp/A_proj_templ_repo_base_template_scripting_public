@@ -1,12 +1,12 @@
 use std::collections::HashSet;
 
-use crate::commands::{
-    CommandArgs, GitCli, GitHubCli, ManagedBodyBlock, PrSyncApply, PrSyncContext, PrSyncPlan,
-    ReferenceNumber, ReferenceText,
+use crate::{
+    commands::{
+        CommandArgs, GitCli, GitHubCli, ManagedBodyBlock, PrSyncApply, PrSyncContext, PrSyncPlan,
+        ReferenceNumber, ReferenceText,
+    },
+    defaults,
 };
-
-const AUTO_CLOSES_START: &str = "<!-- auto-closes:start -->";
-const AUTO_CLOSES_END: &str = "<!-- auto-closes:end -->";
 
 pub(crate) struct PrAutoClosesEnrichment {
     pub(crate) args: CommandArgs,
@@ -127,15 +127,18 @@ impl PrAutoClosesEnrichment {
     }
 
     fn build_updated_body(&self, pr_body: &str, closes_to_add: &[ReferenceNumber]) -> String {
+        let start = defaults::AUTO_CLOSES_START;
+        let end = defaults::AUTO_CLOSES_END;
+
         let managed_block = format!(
-            "{AUTO_CLOSES_START}\n### Auto-managed Issue Closures\n{}{AUTO_CLOSES_END}",
-            closes_to_add
+            "{start}\n### Auto-managed Issue Closures\n{items}{end}",
+            items = closes_to_add
                 .iter()
                 .map(|issue| format!("Closes {}\n", issue.show_number()))
-                .collect::<String>()
+                .collect::<String>(),
         );
 
-        ManagedBodyBlock::replace(pr_body, AUTO_CLOSES_START, AUTO_CLOSES_END, &managed_block)
+        ManagedBodyBlock::replace(pr_body, start, end, &managed_block)
     }
 }
 

@@ -24,10 +24,12 @@ impl PrSyncContext {
             .extract_reference_number("--pr", Some(ReferenceKind::PullRequest))
             .ok_or_else(|| "Invalid or missing pr.".to_string())?;
         let pr_number = pr.as_string();
-        let mut target_branch = args.extract_flag_value_or("--base", "");
-        let mut origin_branch = args.extract_flag_value_or("--head", "");
-        let worktree = args.extract_flag_value_or("--worktree", ".");
-        let trigger_kind = args.extract_flag_value_or("--trigger-kind", "manual");
+        let mut target_branch = args.extract_flag_value_or("--base", "").to_string();
+        let mut origin_branch = args.extract_flag_value_or("--head", "").to_string();
+        let worktree = args.extract_flag_value_or("--worktree", ".").to_string();
+        let trigger_kind = args
+            .extract_flag_value_or("--trigger-kind", "manual")
+            .to_string();
 
         if target_branch.is_empty() {
             target_branch = github.read_pull_request_field(&repo, &pr_number, "baseRefName")?;

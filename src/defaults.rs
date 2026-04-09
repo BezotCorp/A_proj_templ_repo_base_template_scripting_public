@@ -1,3 +1,15 @@
 pub(crate) const DEFAULT_BRANCH: &str = "main";
 pub(crate) const DEFAULT_DEVELOPMENT_BRANCH: &str = "dev";
 pub(crate) const KEY_NAME_GITHUB_DIST: &str = "origin";
+pub(crate) const FLAG_SOURCE_BRANCH: &str = "--source-branch";
+pub(crate) const FLAG_TARGET_BRANCH: &str = "--target-branch";
+pub(crate) const FLAG_SYNC_BRANCH: &str = "--sync-branch";
+pub(crate) const GIT_COMMAND: &str = "git";
+pub(crate) const GITHUB_COMMAND: &str = "gh";
+pub(crate) const RUSTFMT_COMMAND: &str = "rustfmt";
+pub(crate) const PREFIX_ISSUE_AND_PR: &str = "#";
+pub(crate) const START_MARKER: &str = "<!-- directive-conflicts:start -->";
+pub(crate) const END_MARKER: &str = "<!-- directive-conflicts:end -->";
+pub(crate) const AUTO_CLOSES_START: &str = "<!-- auto-closes:start -->";
+pub(crate) const AUTO_CLOSES_END: &str = "<!-- auto-closes:end -->";
+pub(crate) const PARENT_STATUS_TITLE: &str = "### Parent Issue Status";

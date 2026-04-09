@@ -35,8 +35,8 @@ impl PrBodyContractSync {
 
         let repo = self.args.resolve_repo()?;
         let pr_number = pr.as_string();
-        let mut base_ref = self.args.extract_flag_value_or("--base", "");
-        let mut head_ref = self.args.extract_flag_value_or("--head", "");
+        let mut base_ref = self.args.extract_flag_value_or("--base", "").to_string();
+        let mut head_ref = self.args.extract_flag_value_or("--head", "").to_string();
 
         if base_ref.is_empty() {
             base_ref = self

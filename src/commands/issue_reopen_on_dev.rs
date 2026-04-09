@@ -1,4 +1,4 @@
-use crate::commands::{CommandArgs, GitCli, GitHubCli, PrSyncContext, PrSyncEngine};
+use crate::commands::{CommandArgs, GitCli, GitHubCli, PrSyncApply, PrSyncContext, PrSyncEngine};
 
 pub(crate) struct IssueReopenOnDev {
     pub(crate) args: CommandArgs,
@@ -29,27 +29,13 @@ impl IssueReopenOnDev {
         }
 
         let label_exists = self.github.label_exists(&repo, label)?;
-
-        for issue in PrSyncEngine::collect_reopen_issue_numbers(&context) {
-            let issue_number = issue.as_string();
-            let issue_details = match self.github.read_issue_details(&repo, &issue_number)? {
-                Some(details) => details,
-                None => continue,
-            };
-
-            if issue_details.state == "CLOSED" {
-                self.github.reopen_issue(&repo, &issue_number)?;
-                println!("Issue {}: reopened.", issue.show_number());
-            } else {
-                println!("Issue {}: already open.", issue.show_number());
-            }
-
-            if label_exists && self.github.issue_has_label(&repo, &issue_number, label)? {
-                self.github
-                    .remove_issue_label(&repo, &issue_number, label)?;
-                println!("Issue {}: removed '{}'.", issue.show_number(), label);
-            }
-        }
+        let plan = PrSyncEngine::build_reopen_issues_on_dev_plan(
+            &context,
+            &self.github,
+            label_exists,
+            label,
+        )?;
+        PrSyncApply::apply(&self.github, &context, &plan)?;
 
         Ok(())
     }

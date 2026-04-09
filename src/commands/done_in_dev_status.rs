@@ -1,4 +1,4 @@
-use crate::commands::{CommandArgs, GitCli, GitHubCli, PrSyncContext, PrSyncEngine};
+use crate::commands::{CommandArgs, GitCli, GitHubCli, PrSyncApply, PrSyncContext, PrSyncEngine};
 
 pub(crate) struct DoneInDevStatus {
     pub(crate) args: CommandArgs,
@@ -25,7 +25,7 @@ impl DoneInDevStatus {
         }
 
         match self.resolve_mode()?.as_str() {
-            "on-dev-merge" => self.on_dev_merge(&repo, label),
+            "on-dev-merge" => self.on_dev_merge(label),
             "on-issue-closed" => self.on_issue_closed(&repo, label),
             other => Err(format!(
                 "Unsupported --mode '{other}'. Expected on-dev-merge or on-issue-closed."
@@ -33,7 +33,7 @@ impl DoneInDevStatus {
         }
     }
 
-    fn on_dev_merge(&self, repo: &str, label: &str) -> Result<(), String> {
+    fn on_dev_merge(&self, label: &str) -> Result<(), String> {
         let context = PrSyncContext::collect(&self.args, &self.github, &self.git)?;
 
         if !context.is_merged() {
@@ -41,26 +41,8 @@ impl DoneInDevStatus {
             return Ok(());
         }
 
-        for issue in PrSyncEngine::collect_closes_issue_numbers(&context) {
-            let issue_number = issue.as_string();
-            let issue_details = match self.github.read_issue_details(repo, &issue_number)? {
-                Some(details) => details,
-                None => continue,
-            };
-
-            if issue_details.state != "OPEN" {
-                println!("Issue {} is not open; skipping.", issue.show_number());
-                continue;
-            }
-
-            if self.github.issue_has_label(repo, &issue_number, label)? {
-                println!("Issue {} already has '{}'.", issue.show_number(), label);
-                continue;
-            }
-
-            self.github.add_issue_label(repo, &issue_number, label)?;
-            println!("Issue {}: added '{}'.", issue.show_number(), label);
-        }
+        let plan = PrSyncEngine::build_done_in_dev_plan(&context, &self.github, label)?;
+        PrSyncApply::apply(&self.github, &context, &plan)?;
 
         Ok(())
     }

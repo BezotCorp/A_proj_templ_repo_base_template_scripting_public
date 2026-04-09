@@ -205,6 +205,61 @@ How to restore standard auto-close:
         PrSyncPlan::new().with_labels_to_add(["automation", "pull-request"])
     }
 
+    pub(crate) fn build_done_in_dev_plan(
+        context: &PrSyncContext,
+        github: &GitHubCli,
+        label: &str,
+    ) -> Result<PrSyncPlan, String> {
+        let mut plan = PrSyncPlan::new();
+
+        for issue in Self::collect_closes_issue_numbers(context) {
+            let issue_number = issue.as_string();
+            let issue_details = match github.read_issue_details(&context.repo, &issue_number)? {
+                Some(details) => details,
+                None => continue,
+            };
+
+            if issue_details.state != "OPEN" {
+                continue;
+            }
+
+            if github.issue_has_label(&context.repo, &issue_number, label)? {
+                continue;
+            }
+
+            plan = plan.with_issue_label_to_add(issue_number, label);
+        }
+
+        Ok(plan)
+    }
+
+    pub(crate) fn build_reopen_issues_on_dev_plan(
+        context: &PrSyncContext,
+        github: &GitHubCli,
+        label_exists: bool,
+        label: &str,
+    ) -> Result<PrSyncPlan, String> {
+        let mut plan = PrSyncPlan::new();
+
+        for issue in Self::collect_reopen_issue_numbers(context) {
+            let issue_number = issue.as_string();
+            let issue_details = match github.read_issue_details(&context.repo, &issue_number)? {
+                Some(details) => details,
+                None => continue,
+            };
+
+            if issue_details.state == "CLOSED" {
+                plan = plan.with_issue_label(issue_number.clone(), label, false);
+            }
+
+            if label_exists && github.issue_has_label(&context.repo, &issue_number, label)? {
+                plan = plan.with_issue_label(issue_number, label, true);
+            }
+        }
+
+        Ok(plan)
+    }
+
     pub(crate) fn build_contract_plan(
         context: &PrSyncContext,
         git: &GitCli,

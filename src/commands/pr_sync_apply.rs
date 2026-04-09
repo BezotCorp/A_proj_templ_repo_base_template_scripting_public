@@ -32,6 +32,26 @@ impl PrSyncApply {
             )?;
         }
 
+        for issue_number in &plan.issues_to_reopen {
+            github.reopen_issue(&context.repo, issue_number)?;
+        }
+
+        for issue_label in &plan.issue_labels {
+            if issue_label.remove {
+                github.remove_issue_label(
+                    &context.repo,
+                    &issue_label.issue_number,
+                    &issue_label.label,
+                )?;
+            } else {
+                github.add_issue_label(
+                    &context.repo,
+                    &issue_label.issue_number,
+                    &issue_label.label,
+                )?;
+            }
+        }
+
         if let Some(error) = plan.guard_errors.first() {
             return Err(error.clone());
         }

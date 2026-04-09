@@ -5,11 +5,20 @@ pub(crate) struct PrSyncCommentUpsert {
 }
 
 #[allow(dead_code)]
+pub(crate) struct PrSyncIssueLabelMutation {
+    pub(crate) issue_number: String,
+    pub(crate) label: String,
+    pub(crate) remove: bool,
+}
+
+#[allow(dead_code)]
 pub(crate) struct PrSyncPlan {
     pub(crate) next_body: Option<String>,
     pub(crate) labels_to_add: Vec<String>,
     pub(crate) labels_to_remove: Vec<String>,
     pub(crate) comments_to_upsert: Vec<PrSyncCommentUpsert>,
+    pub(crate) issue_labels: Vec<PrSyncIssueLabelMutation>,
+    pub(crate) issues_to_reopen: Vec<String>,
     pub(crate) guard_errors: Vec<String>,
 }
 
@@ -20,6 +29,8 @@ impl PrSyncPlan {
             labels_to_add: Vec::new(),
             labels_to_remove: Vec::new(),
             comments_to_upsert: Vec::new(),
+            issue_labels: Vec::new(),
+            issues_to_reopen: Vec::new(),
             guard_errors: Vec::new(),
         }
     }
@@ -50,8 +61,35 @@ impl PrSyncPlan {
         self
     }
 
+    pub(crate) fn with_issue_label_to_add(
+        mut self,
+        issue_number: impl Into<String>,
+        label: impl Into<String>,
+    ) -> Self {
+        self.issue_labels.push(PrSyncIssueLabelMutation {
+            issue_number: issue_number.into(),
+            label: label.into(),
+            remove: false,
+        });
+        self
+    }
+
     pub(crate) fn with_guard_error(mut self, error: String) -> Self {
         self.guard_errors.push(error);
+        self
+    }
+
+    pub(crate) fn with_issue_label(
+        mut self,
+        issue_number: impl Into<String>,
+        label: impl Into<String>,
+        remove: bool,
+    ) -> Self {
+        self.issue_labels.push(PrSyncIssueLabelMutation {
+            issue_number: issue_number.into(),
+            label: label.into(),
+            remove,
+        });
         self
     }
 }

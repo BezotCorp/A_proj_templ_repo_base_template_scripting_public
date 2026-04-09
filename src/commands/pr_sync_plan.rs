@@ -15,7 +15,6 @@ pub(crate) struct PrSyncIssueLabelMutation {
 pub(crate) struct PrSyncPlan {
     pub(crate) next_body: Option<String>,
     pub(crate) labels_to_add: Vec<String>,
-    pub(crate) labels_to_remove: Vec<String>,
     pub(crate) comments_to_upsert: Vec<PrSyncCommentUpsert>,
     pub(crate) issue_labels: Vec<PrSyncIssueLabelMutation>,
     pub(crate) issues_to_reopen: Vec<String>,
@@ -27,7 +26,6 @@ impl PrSyncPlan {
         Self {
             next_body: None,
             labels_to_add: Vec::new(),
-            labels_to_remove: Vec::new(),
             comments_to_upsert: Vec::new(),
             issue_labels: Vec::new(),
             issues_to_reopen: Vec::new(),
@@ -90,6 +88,19 @@ impl PrSyncPlan {
             label: label.into(),
             remove,
         });
+        self
+    }
+
+    pub(crate) fn with_issue_label_to_remove(
+        self,
+        issue_number: impl Into<String>,
+        label: impl Into<String>,
+    ) -> Self {
+        self.with_issue_label(issue_number, label, true)
+    }
+
+    pub(crate) fn with_issue_to_reopen(mut self, issue_number: impl Into<String>) -> Self {
+        self.issues_to_reopen.push(issue_number.into());
         self
     }
 }

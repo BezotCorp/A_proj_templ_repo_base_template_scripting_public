@@ -24,6 +24,16 @@ pub(crate) struct PrSyncContext {
 }
 
 impl PrSyncContext {
+    fn read_pr_refs(
+        github: &GitHubCli,
+        repo: &str,
+        pr_number: &str,
+    ) -> Result<(String, String), String> {
+        let target_branch = github.read_pull_request_field(repo, pr_number, "baseRefName")?;
+        let origin_branch = github.read_pull_request_field(repo, pr_number, "headRefName")?;
+        Ok((target_branch, origin_branch))
+    }
+
     pub(crate) fn resolve_refs(
         args: &CommandArgs,
         github: &GitHubCli,
@@ -36,11 +46,15 @@ impl PrSyncContext {
         let mut target_branch = args.extract_flag_value_or("--base", "").to_string();
         let mut origin_branch = args.extract_flag_value_or("--head", "").to_string();
 
-        if target_branch.is_empty() {
-            target_branch = github.read_pull_request_field(&repo, &pr_number, "baseRefName")?;
-        }
-        if origin_branch.is_empty() {
-            origin_branch = github.read_pull_request_field(&repo, &pr_number, "headRefName")?;
+        if target_branch.is_empty() || origin_branch.is_empty() {
+            let (resolved_target_branch, resolved_origin_branch) =
+                Self::read_pr_refs(github, &repo, &pr_number)?;
+            if target_branch.is_empty() {
+                target_branch = resolved_target_branch;
+            }
+            if origin_branch.is_empty() {
+                origin_branch = resolved_origin_branch;
+            }
         }
 
         if target_branch.is_empty() || origin_branch.is_empty() {
@@ -96,8 +110,7 @@ impl PrSyncContext {
         worktree: String,
         trigger_kind: String,
     ) -> Result<Self, String> {
-        let target_branch = github.read_pull_request_field(&repo, &pr_number, "baseRefName")?;
-        let origin_branch = github.read_pull_request_field(&repo, &pr_number, "headRefName")?;
+        let (target_branch, origin_branch) = Self::read_pr_refs(github, &repo, &pr_number)?;
 
         Self::collect_for_pr(
             github,

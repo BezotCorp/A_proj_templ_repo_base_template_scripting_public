@@ -249,11 +249,11 @@ How to restore standard auto-close:
             };
 
             if issue_details.state == "CLOSED" {
-                plan = plan.with_issue_label(issue_number.clone(), label, false);
+                plan = plan.with_issue_to_reopen(issue_number.clone());
             }
 
             if label_exists && github.issue_has_label(&context.repo, &issue_number, label)? {
-                plan = plan.with_issue_label(issue_number, label, true);
+                plan = plan.with_issue_label_to_remove(issue_number, label);
             }
         }
 

@@ -27,12 +27,8 @@ impl AutomationSync {
 
     pub(crate) fn create_or_update_sync_branch(&self) -> Result<(), String> {
         let repo = self.args.resolve_repo()?;
-        let source_branch = self
-            .args
-            .extract_flag_value_or("--source-branch", DEFAULT_BRANCH);
-        let sync_branch = self
-            .args
-            .extract_flag_value_or("--sync-branch", "sync/main-into-dev");
+        let source_branch = self.resolve_source_branch();
+        let sync_branch = self.resolve_sync_branch();
         let source_sha = self.read_branch_sha(&repo, &source_branch)?;
 
         if self.sync_branch_exists(&repo, &sync_branch)? {
@@ -48,15 +44,9 @@ impl AutomationSync {
 
     pub(crate) fn create_sync_pull_request_if_missing(&self) -> Result<(), String> {
         let repo = self.args.resolve_repo()?;
-        let source_branch = self
-            .args
-            .extract_flag_value_or("--source-branch", DEFAULT_BRANCH);
-        let target_branch = self
-            .args
-            .extract_flag_value_or("--target-branch", DEFAULT_DEVELOPMENT_BRANCH);
-        let sync_branch = self
-            .args
-            .extract_flag_value_or("--sync-branch", "sync/main-into-dev");
+        let source_branch = self.resolve_source_branch();
+        let target_branch = self.resolve_target_branch();
+        let sync_branch = self.resolve_sync_branch();
 
         if let Some(pr_reference) =
             self.find_existing_sync_pull_request(&repo, &sync_branch, &target_branch)?
@@ -102,6 +92,21 @@ impl AutomationSync {
         }
 
         Ok(())
+    }
+
+    fn resolve_source_branch(&self) -> String {
+        self.args
+            .extract_flag_value_or("--source-branch", DEFAULT_BRANCH)
+    }
+
+    fn resolve_target_branch(&self) -> String {
+        self.args
+            .extract_flag_value_or("--target-branch", DEFAULT_DEVELOPMENT_BRANCH)
+    }
+
+    fn resolve_sync_branch(&self) -> String {
+        self.args
+            .extract_flag_value_or("--sync-branch", "sync/main-into-dev")
     }
 
     fn resolve_pr_number(&self, repo: &str) -> Result<ReferenceNumber, String> {

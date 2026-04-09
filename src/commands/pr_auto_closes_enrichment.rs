@@ -1,6 +1,9 @@
 use std::collections::HashSet;
 
-use crate::commands::{CommandArgs, GitHubCli, ManagedBodyBlock, ReferenceNumber, ReferenceText};
+use crate::commands::{
+    CommandArgs, GitCli, GitHubCli, ManagedBodyBlock, PrSyncApply, PrSyncContext, PrSyncPlan,
+    ReferenceNumber, ReferenceText,
+};
 
 const AUTO_CLOSES_START: &str = "<!-- auto-closes:start -->";
 const AUTO_CLOSES_END: &str = "<!-- auto-closes:end -->";
@@ -8,6 +11,7 @@ const AUTO_CLOSES_END: &str = "<!-- auto-closes:end -->";
 pub(crate) struct PrAutoClosesEnrichment {
     pub(crate) args: CommandArgs,
     github: GitHubCli,
+    git: GitCli,
 }
 
 impl PrAutoClosesEnrichment {
@@ -15,55 +19,44 @@ impl PrAutoClosesEnrichment {
         Self {
             args,
             github: GitHubCli,
+            git: GitCli,
         }
     }
 
     pub(crate) fn run(&self) -> Result<(), String> {
-        let repo = self.args.resolve_repo()?;
-        let pr = self.args.resolve_pull_request_number("--pr")?;
-        let pr_number = pr.as_string();
+        let context = PrSyncContext::collect(&self.args, &self.github, &self.git)?;
+        let pr_number = &context.pr_number;
 
         if self
             .github
-            .read_pull_request_field(&repo, &pr_number, "state")?
+            .read_pull_request_field(&context.repo, pr_number, "state")?
             != "OPEN"
         {
-            println!("PR {} is not open; skipping.", pr.show_number());
+            println!("PR #{} is not open; skipping.", pr_number);
             return Ok(());
         }
 
-        if self
-            .github
-            .read_pull_request_field(&repo, &pr_number, "baseRefName")?
-            != "dev"
-        {
-            println!("PR {} does not target dev; skipping.", pr.show_number());
+        if context.target_branch != "dev" {
+            println!("PR #{} does not target dev; skipping.", pr_number);
             return Ok(());
         }
 
         let pr_author = self
             .github
-            .read_pull_request_author_login(&repo, &pr_number)?;
+            .read_pull_request_author_login(&context.repo, pr_number)?;
         if pr_author.is_empty() {
-            println!(
-                "PR {}: author login unavailable; skipping.",
-                pr.show_number()
-            );
+            println!("PR #{}: author login unavailable; skipping.", pr_number);
             return Ok(());
         }
 
-        let pr_body = self
-            .github
-            .read_pull_request_field(&repo, &pr_number, "body")?;
-        let title = self
-            .github
-            .read_pull_request_field(&repo, &pr_number, "title")?;
-        let commit_messages = self
-            .github
-            .read_pull_request_commit_messages(&repo, &pr_number)?;
+        let commit_messages = context
+            .commits
+            .iter()
+            .map(|commit| commit.message.clone())
+            .collect::<Vec<_>>();
         let payload = ReferenceText::build_payload(&[
-            title.as_str(),
-            pr_body.as_str(),
+            context.title.as_str(),
+            context.body.as_str(),
             &commit_messages.join("\n"),
         ]);
 
@@ -72,8 +65,8 @@ impl PrAutoClosesEnrichment {
 
         if part_of_refs.is_empty() {
             println!(
-                "PR {}: no Part of refs detected; nothing to enrich.",
-                pr.show_number()
+                "PR #{}: no Part of refs detected; nothing to enrich.",
+                pr_number
             );
             return Ok(());
         }
@@ -93,7 +86,7 @@ impl PrAutoClosesEnrichment {
 
             let assignees = self
                 .github
-                .read_issue_assignee_logins(&repo, &issue_number)?;
+                .read_issue_assignee_logins(&context.repo, &issue_number)?;
             if assignees.len() == 1 && assignees[0] == pr_author {
                 closes_to_add.push(issue);
             }
@@ -101,24 +94,24 @@ impl PrAutoClosesEnrichment {
 
         if closes_to_add.is_empty() {
             println!(
-                "PR {}: no qualifying single-assignee issue found; nothing to enrich.",
-                pr.show_number()
+                "PR #{}: no qualifying single-assignee issue found; nothing to enrich.",
+                pr_number
             );
             return Ok(());
         }
 
-        let new_body = self.build_updated_body(&pr_body, &closes_to_add);
+        let new_body = self.build_updated_body(&context.body, &closes_to_add);
 
-        if new_body == pr_body {
-            println!("PR {}: body already up-to-date.", pr.show_number());
+        if new_body == context.body {
+            println!("PR #{}: body already up-to-date.", pr_number);
             return Ok(());
         }
 
-        self.github
-            .update_pull_request_body(&repo, &pr_number, &new_body)?;
+        let plan = PrSyncPlan::new().with_body(new_body);
+        PrSyncApply::apply(&self.github, &context, &plan)?;
         println!(
-            "PR {}: updated body with auto-managed Closes refs.",
-            pr.show_number()
+            "PR #{}: updated body with auto-managed Closes refs.",
+            pr_number
         );
         Ok(())
     }

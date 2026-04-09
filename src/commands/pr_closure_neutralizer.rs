@@ -1,13 +1,17 @@
 use std::collections::HashMap;
 
 use crate::{
-    commands::{CommandArgs, GitHubActions, GitHubCli, ReferenceKind, ReferenceNumber},
+    commands::{
+        CommandArgs, GitCli, GitHubActions, GitHubCli, PrSyncApply, PrSyncContext, PrSyncPlan,
+        ReferenceKind, ReferenceNumber,
+    },
     regex::{CHECKBOX_REGEX, ISSUE_REF_REGEX, REJECTED_REGEX},
 };
 
 pub(crate) struct PrClosureNeutralizer {
     pub(crate) args: CommandArgs,
     github: GitHubCli,
+    git: GitCli,
     github_actions: GitHubActions,
 }
 
@@ -16,21 +20,18 @@ impl PrClosureNeutralizer {
         Self {
             args,
             github: GitHubCli,
+            git: GitCli,
             github_actions: GitHubActions,
         }
     }
 
     pub(crate) fn run(&self) -> Result<(), String> {
-        let repo = self.args.resolve_repo()?;
-        let pr = self.args.resolve_pull_request_number("--pr")?;
-        let pr_number = pr.as_string();
-        let marker = format!("<!-- closure-neutralizer:{pr_number} -->");
-        let original_body = self
-            .github
-            .read_pull_request_field(&repo, &pr_number, "body")?;
+        let context = PrSyncContext::collect(&self.args, &self.github, &self.git)?;
+        let marker = format!("<!-- closure-neutralizer:{} -->", context.pr_number);
+        let original_body = context.body.clone();
 
         if original_body.trim().is_empty() {
-            return Err(format!("Error: unable to read PR {}.", pr.show_number()));
+            return Err(format!("Error: unable to read PR #{}.", context.pr_number));
         }
 
         let refs = extract_closing_refs(&original_body)?;
@@ -39,10 +40,11 @@ impl PrClosureNeutralizer {
 
         for issue in refs {
             let issue_number = issue.as_string();
-            if self
-                .github
-                .issue_has_label(&repo, &issue_number, "issue-required-missing")?
-            {
+            if self.github.issue_has_label(
+                &context.repo,
+                &issue_number,
+                "issue-required-missing",
+            )? {
                 updated_body = mark_closure_rejected(&updated_body, &issue.show_number())?;
                 neutralized.insert(
                     issue.show_number(),
@@ -54,11 +56,6 @@ impl PrClosureNeutralizer {
             } else {
                 updated_body = unmark_closure_rejected(&updated_body, &issue.show_number())?;
             }
-        }
-
-        if updated_body != original_body {
-            self.github
-                .update_pull_request_body(&repo, &pr_number, &updated_body)?;
         }
 
         let comment_body = if neutralized.is_empty() {
@@ -85,11 +82,14 @@ impl PrClosureNeutralizer {
             body
         };
 
-        self.github
-            .upsert_issue_comment_by_marker(&repo, &pr_number, &marker, &comment_body)?;
+        let plan = PrSyncPlan::new()
+            .with_body(updated_body)
+            .with_comment_upsert(marker, comment_body);
+        PrSyncApply::apply(&self.github, &context, &plan)?;
+
         println!(
-            "Closure neutralization evaluated for PR {}.",
-            pr.show_number()
+            "Closure neutralization evaluated for PR #{}.",
+            context.pr_number
         );
         Ok(())
     }

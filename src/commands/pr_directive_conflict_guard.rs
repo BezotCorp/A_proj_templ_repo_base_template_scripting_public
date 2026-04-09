@@ -2,7 +2,10 @@ use std::collections::{HashMap, HashSet};
 
 use regex::Regex;
 
-use crate::commands::{CommandArgs, GitHubCli, ManagedBodyBlock, PrDirective, ReferenceText};
+use crate::commands::{
+    CommandArgs, GitCli, GitHubCli, ManagedBodyBlock, PrDirective, PrSyncApply, PrSyncContext,
+    PrSyncPlan, ReferenceText,
+};
 
 const START_MARKER: &str = "<!-- directive-conflicts:start -->";
 const END_MARKER: &str = "<!-- directive-conflicts:end -->";
@@ -10,6 +13,7 @@ const END_MARKER: &str = "<!-- directive-conflicts:end -->";
 pub(crate) struct PrDirectiveConflictGuard {
     pub(crate) args: CommandArgs,
     github: GitHubCli,
+    git: GitCli,
 }
 
 #[derive(Clone)]
@@ -35,61 +39,61 @@ impl PrDirectiveConflictGuard {
         Self {
             args,
             github: GitHubCli,
+            git: GitCli,
         }
     }
 
     pub(crate) fn run(&self) -> Result<(), String> {
-        let repo = self.args.resolve_repo()?;
-        let pr = self.args.resolve_pull_request_number("--pr")?;
-        let pr_number = pr.as_string();
-        let pr_body = self
-            .github
-            .read_pull_request_field(&repo, &pr_number, "body")?;
-        let commit_messages = self
-            .github
-            .read_pull_request_commit_messages(&repo, &pr_number)?;
-        let payload =
-            ReferenceText::build_payload(&[pr_body.as_str(), &commit_messages.join("\n")]);
-        let source_branch_count = self.count_source_branches(&commit_messages);
+        let context = PrSyncContext::collect(&self.args, &self.github, &self.git)?;
+        let payload = ReferenceText::build_payload(&[
+            context.body.as_str(),
+            &context
+                .commits
+                .iter()
+                .map(|commit| commit.message.clone())
+                .collect::<Vec<_>>()
+                .join("\n"),
+        ]);
+        let source_branch_count = self.count_source_branches(
+            &context
+                .commits
+                .iter()
+                .map(|commit| commit.message.clone())
+                .collect::<Vec<_>>(),
+        );
         let report = self.build_report(&payload, source_branch_count);
-        let updated_body = self.update_pr_body(&pr_body, &report);
+        let updated_body = self.update_pr_body(&context.body, &report);
+        let marker = format!("<!-- directive-conflict-guard:{} -->", context.pr_number);
 
-        if updated_body != pr_body {
-            self.github
-                .update_pull_request_body(&repo, &pr_number, &updated_body)?;
-        }
-
-        let marker = format!("<!-- directive-conflict-guard:{pr_number} -->");
+        let mut plan = PrSyncPlan::new().with_body(updated_body);
 
         if !report.unresolved.is_empty() {
-            self.github.upsert_issue_comment_by_marker(
-                &repo,
-                &pr_number,
-                &marker,
-                &format!(
-                    "{marker}\n### Directive Conflict Guard\n\n❌ Unresolved Closes/Reopen conflicts detected. Add explicit directive decisions in PR body."
+            plan = plan
+                .with_comment_upsert(
+                    marker.clone(),
+                    format!(
+                        "{marker}\n### Directive Conflict Guard\n\n❌ Unresolved Closes/Reopen conflicts detected. Add explicit directive decisions in PR body."
+                    ),
+                )
+                .with_guard_error(format!(
+                    "Unresolved directive conflicts detected for PR #{}.",
+                    context.pr_number
+                ));
+        } else if !report.resolved.is_empty() {
+            plan = plan.with_comment_upsert(
+                marker,
+                format!(
+                    "<!-- directive-conflict-guard:{} -->\n### Directive Conflict Guard\n\n✅ Directive conflicts resolved via explicit decisions.",
+                    context.pr_number
                 ),
-            )?;
-            return Err(format!(
-                "Unresolved directive conflicts detected for PR {}.",
-                pr.show_number()
-            ));
+            );
         }
 
-        if !report.resolved.is_empty() {
-            self.github.upsert_issue_comment_by_marker(
-                &repo,
-                &pr_number,
-                &marker,
-                &format!(
-                    "{marker}\n### Directive Conflict Guard\n\n✅ Directive conflicts resolved via explicit decisions."
-                ),
-            )?;
-        }
+        PrSyncApply::apply(&self.github, &context, &plan)?;
 
         println!(
-            "Directive conflict guard evaluated for PR {}.",
-            pr.show_number()
+            "Directive conflict guard evaluated for PR #{}.",
+            context.pr_number
         );
         Ok(())
     }

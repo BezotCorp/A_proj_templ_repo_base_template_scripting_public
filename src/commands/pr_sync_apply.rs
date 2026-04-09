@@ -14,6 +14,15 @@ impl PrSyncApply {
             github.update_pull_request_body(&context.repo, &context.pr_number, body)?;
         }
 
+        for comment in &plan.comments_to_upsert {
+            github.upsert_issue_comment_by_marker(
+                &context.repo,
+                &context.pr_number,
+                &comment.marker,
+                &comment.body,
+            )?;
+        }
+
         if let Some(error) = plan.guard_errors.first() {
             return Err(error.clone());
         }

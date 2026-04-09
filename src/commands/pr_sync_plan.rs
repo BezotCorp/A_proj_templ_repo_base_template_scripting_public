@@ -28,4 +28,15 @@ impl PrSyncPlan {
         self.next_body = Some(body);
         self
     }
+
+    pub(crate) fn with_comment_upsert(mut self, marker: String, body: String) -> Self {
+        self.comments_to_upsert
+            .push(PrSyncCommentUpsert { marker, body });
+        self
+    }
+
+    pub(crate) fn with_guard_error(mut self, error: String) -> Self {
+        self.guard_errors.push(error);
+        self
+    }
 }

@@ -1,6 +1,5 @@
-use crate::commands::breaking_change_analysis::BreakingChangeAnalysis;
 use crate::commands::validation_gate_status::ValidationGateState;
-use crate::commands::{CommandArgs, GitCli, GitHubCli};
+use crate::commands::{BreakingChangeAnalysis, CommandArgs, GitCli, GitHubCli};
 
 pub(crate) struct PrValidationRefresh {
     pub(crate) args: CommandArgs,

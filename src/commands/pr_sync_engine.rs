@@ -1,10 +1,9 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::commands::breaking_change_analysis::BreakingChangeAnalysis;
 use crate::commands::pr_sync_context::PrSyncContext;
 use crate::commands::pr_sync_plan::PrSyncPlan;
 use crate::commands::validation_gate_status::ValidationGateState;
-use crate::commands::{GitCli, PrDirective, PullRequestCommit};
+use crate::commands::{BreakingChangeAnalysis, GitCli, PrDirective, PullRequestCommit};
 use crate::regex::ISSUE_DIRECTIVE_EVENT_REGEX;
 
 pub(crate) struct PrSyncEngine;

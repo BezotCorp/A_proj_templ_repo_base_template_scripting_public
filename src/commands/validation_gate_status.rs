@@ -1,4 +1,4 @@
-use crate::commands::breaking_change_analysis::BreakingChangeAnalysis;
+use crate::commands::BreakingChangeAnalysis;
 
 pub(crate) struct ValidationGateState {
     breaking_change: BreakingChangeAnalysis,

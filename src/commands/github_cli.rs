@@ -2,26 +2,12 @@ use std::process::{Command, Output};
 
 use serde_json::Value;
 
-use crate::commands::{ReferenceInput, ReferenceKind, ReferenceNumber};
+use crate::commands::{
+    IssueDetails, PullRequestCommit, ReferenceInput, ReferenceKind, ReferenceNumber,
+    milestone_summary::MilestoneSummary,
+};
 
 pub(crate) struct GitHubCli;
-
-pub(crate) struct IssueDetails {
-    pub(crate) title: String,
-    pub(crate) body: String,
-    pub(crate) state: String,
-}
-
-pub(crate) struct MilestoneSummary {
-    pub(crate) number: u64,
-    pub(crate) title: String,
-    pub(crate) open_issues: u64,
-}
-
-pub(crate) struct PullRequestCommit {
-    pub(crate) sha: String,
-    pub(crate) message: String,
-}
 
 impl GitHubCli {
     pub(crate) fn execute_api(&self, args: &[&str]) -> Result<Output, String> {

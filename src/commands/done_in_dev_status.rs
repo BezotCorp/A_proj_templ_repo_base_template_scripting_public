@@ -1,6 +1,4 @@
-use crate::commands::{
-    CommandArgs, GitCli, GitHubCli, PrSyncContext, ReferenceNumber, ReferenceText,
-};
+use crate::commands::{CommandArgs, GitCli, GitHubCli, PrSyncContext, PrSyncEngine};
 
 pub(crate) struct DoneInDevStatus {
     pub(crate) args: CommandArgs,
@@ -47,7 +45,7 @@ impl DoneInDevStatus {
             return Ok(());
         }
 
-        for issue in self.read_closes_issue_numbers(&context) {
+        for issue in PrSyncEngine::collect_closes_issue_numbers(&context) {
             let issue_number = issue.as_string();
             let issue_details = match self.github.read_issue_details(repo, &issue_number)? {
                 Some(details) => details,
@@ -102,25 +100,5 @@ impl DoneInDevStatus {
         self.args
             .extract_flag_value("--mode")
             .map_err(|error| error.to_string())
-    }
-
-    fn read_closes_issue_numbers(&self, context: &PrSyncContext) -> Vec<ReferenceNumber> {
-        let commit_messages = context
-            .commits
-            .iter()
-            .map(|commit| commit.message.as_str())
-            .collect::<Vec<_>>();
-
-        ReferenceText::collect_issue_references(
-            context
-                .title
-                .lines()
-                .chain(context.body.lines())
-                .chain(commit_messages),
-            |line| {
-                let lowered = line.to_ascii_lowercase();
-                lowered.contains("closes") || lowered.contains("fixes")
-            },
-        )
     }
 }

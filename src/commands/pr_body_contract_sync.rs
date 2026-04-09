@@ -21,44 +21,26 @@ impl PrBodyContractSync {
     }
 
     pub(crate) fn resolve_context_to_github_output(&self) -> Result<(), String> {
-        let pr = match self
+        match self
             .args
             .extract_reference_number("--pr", Some(ReferenceKind::PullRequest))
         {
-            Some(pr) => pr,
+            Some(_) => {}
             None => {
                 println!("No pull request linked to this event; skipping.");
                 self.github_actions.write_output("skip", "true")?;
                 return Ok(());
             }
-        };
-
-        let repo = self.args.resolve_repo()?;
-        let pr_number = pr.as_string();
-        let mut base_ref = self.args.extract_flag_value_or("--base", "").to_string();
-        let mut head_ref = self.args.extract_flag_value_or("--head", "").to_string();
-
-        if base_ref.is_empty() {
-            base_ref = self
-                .github
-                .read_pull_request_field(&repo, &pr_number, "baseRefName")?;
-        }
-        if head_ref.is_empty() {
-            head_ref = self
-                .github
-                .read_pull_request_field(&repo, &pr_number, "headRefName")?;
         }
 
-        if base_ref.is_empty() || head_ref.is_empty() {
-            return Err(format!(
-                "Unable to resolve base/head refs for PR {}.",
-                pr.show_number()
-            ));
-        }
+        let refs = PrSyncContext::resolve_refs(&self.args, &self.github)?;
 
-        self.github_actions.write_output("pr_number", &pr_number)?;
-        self.github_actions.write_output("base_ref", &base_ref)?;
-        self.github_actions.write_output("head_ref", &head_ref)?;
+        self.github_actions
+            .write_output("pr_number", &refs.pr_number)?;
+        self.github_actions
+            .write_output("base_ref", &refs.target_branch)?;
+        self.github_actions
+            .write_output("head_ref", &refs.origin_branch)?;
         self.github_actions.write_output("skip", "false")?;
         Ok(())
     }

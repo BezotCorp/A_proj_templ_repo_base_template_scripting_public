@@ -1,6 +1,14 @@
 use crate::commands::{CommandArgs, GitCli, GitHubCli, PullRequestCommit, ReferenceKind};
 
 #[allow(dead_code)]
+pub(crate) struct PrSyncRefs {
+    pub(crate) repo: String,
+    pub(crate) pr_number: String,
+    pub(crate) origin_branch: String,
+    pub(crate) target_branch: String,
+}
+
+#[allow(dead_code)]
 pub(crate) struct PrSyncContext {
     pub(crate) repo: String,
     pub(crate) pr_number: String,
@@ -14,11 +22,10 @@ pub(crate) struct PrSyncContext {
 }
 
 impl PrSyncContext {
-    pub(crate) fn collect(
+    pub(crate) fn resolve_refs(
         args: &CommandArgs,
         github: &GitHubCli,
-        git: &GitCli,
-    ) -> Result<Self, String> {
+    ) -> Result<PrSyncRefs, String> {
         let repo = args.resolve_repo()?;
         let pr = args
             .extract_reference_number("--pr", Some(ReferenceKind::PullRequest))
@@ -26,10 +33,6 @@ impl PrSyncContext {
         let pr_number = pr.as_string();
         let mut target_branch = args.extract_flag_value_or("--base", "").to_string();
         let mut origin_branch = args.extract_flag_value_or("--head", "").to_string();
-        let worktree = args.extract_flag_value_or("--worktree", ".").to_string();
-        let trigger_kind = args
-            .extract_flag_value_or("--trigger-kind", "manual")
-            .to_string();
 
         if target_branch.is_empty() {
             target_branch = github.read_pull_request_field(&repo, &pr_number, "baseRefName")?;
@@ -45,17 +48,36 @@ impl PrSyncContext {
             ));
         }
 
-        let _ = git.fetch_branches(&worktree, &target_branch, &origin_branch);
-
-        let title = github.read_pull_request_field(&repo, &pr_number, "title")?;
-        let body = github.read_pull_request_field(&repo, &pr_number, "body")?;
-        let commits = github.read_pull_request_commits(&repo, &pr_number)?;
-
-        Ok(Self {
+        Ok(PrSyncRefs {
             repo,
             pr_number,
             origin_branch,
             target_branch,
+        })
+    }
+
+    pub(crate) fn collect(
+        args: &CommandArgs,
+        github: &GitHubCli,
+        git: &GitCli,
+    ) -> Result<Self, String> {
+        let refs = Self::resolve_refs(args, github)?;
+        let worktree = args.extract_flag_value_or("--worktree", ".").to_string();
+        let trigger_kind = args
+            .extract_flag_value_or("--trigger-kind", "manual")
+            .to_string();
+
+        let _ = git.fetch_branches(&worktree, &refs.target_branch, &refs.origin_branch);
+
+        let title = github.read_pull_request_field(&refs.repo, &refs.pr_number, "title")?;
+        let body = github.read_pull_request_field(&refs.repo, &refs.pr_number, "body")?;
+        let commits = github.read_pull_request_commits(&refs.repo, &refs.pr_number)?;
+
+        Ok(Self {
+            repo: refs.repo,
+            pr_number: refs.pr_number,
+            origin_branch: refs.origin_branch,
+            target_branch: refs.target_branch,
             trigger_kind,
             title,
             body,

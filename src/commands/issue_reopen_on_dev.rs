@@ -1,6 +1,4 @@
-use crate::commands::{
-    CommandArgs, GitCli, GitHubCli, PrSyncContext, ReferenceNumber, ReferenceText,
-};
+use crate::commands::{CommandArgs, GitCli, GitHubCli, PrSyncContext, PrSyncEngine};
 
 pub(crate) struct IssueReopenOnDev {
     pub(crate) args: CommandArgs,
@@ -32,7 +30,7 @@ impl IssueReopenOnDev {
 
         let label_exists = self.github.label_exists(&repo, label)?;
 
-        for issue in self.read_reopen_issue_numbers(&context) {
+        for issue in PrSyncEngine::collect_reopen_issue_numbers(&context) {
             let issue_number = issue.as_string();
             let issue_details = match self.github.read_issue_details(&repo, &issue_number)? {
                 Some(details) => details,
@@ -54,22 +52,5 @@ impl IssueReopenOnDev {
         }
 
         Ok(())
-    }
-
-    fn read_reopen_issue_numbers(&self, context: &PrSyncContext) -> Vec<ReferenceNumber> {
-        let commit_messages = context
-            .commits
-            .iter()
-            .map(|commit| commit.message.as_str())
-            .collect::<Vec<_>>();
-
-        ReferenceText::collect_issue_references(
-            context
-                .title
-                .lines()
-                .chain(context.body.lines())
-                .chain(commit_messages),
-            |line| line.to_ascii_lowercase().contains("reopen"),
-        )
     }
 }

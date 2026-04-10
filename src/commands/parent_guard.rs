@@ -132,7 +132,7 @@ impl ParentGuard {
                 repo,
                 &parent_number,
                 "completed",
-                "All required child issues are closed. Auto-closed by parent-issue-guard.",
+                defaults::ALL_CHILD_ISSUES_CLOSED_AUTO_CLOSE_MESSAGE,
             )?;
         }
 
@@ -229,14 +229,12 @@ impl ParentGuard {
         );
 
         if stats.open_count == 0 {
-            comment.push_str("All required child issues are closed. This parent can be closed.");
+            comment.push_str(defaults::ALL_CHILD_ISSUES_CLOSED_MESSAGE);
         } else {
-            comment.push_str("Some required child issues are still open:\n");
+            comment.push_str(defaults::SOME_CHILD_ISSUES_STILL_OPEN_MESSAGE);
             comment.push_str(stats.open_lines);
             if stats.strict_guard && stats.parent_state == "CLOSED" {
-                comment.push_str(
-                    "\nGuard action: parent was reopened because required children are still open.",
-                );
+                comment.push_str(defaults::GUARD_ACTION_PARENT_REOPENED_MESSAGE);
             }
         }
 

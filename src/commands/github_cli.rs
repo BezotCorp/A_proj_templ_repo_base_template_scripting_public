@@ -131,7 +131,7 @@ impl GitHubCli {
     ) -> Result<Option<ReferenceNumber>, String> {
         self.read_optional_reference_command(
             &[
-                "pr",
+                defaults::GH_SUBCOMMAND_PR,
                 "list",
                 defaults::FLAG_GH_REPO,
                 repo,
@@ -159,7 +159,7 @@ impl GitHubCli {
         body: &str,
     ) -> Result<String, String> {
         self.read_command(&[
-            "pr",
+            defaults::GH_SUBCOMMAND_PR,
             "create",
             defaults::FLAG_GH_REPO,
             repo,
@@ -181,7 +181,7 @@ impl GitHubCli {
     ) -> Result<Option<ReferenceNumber>, String> {
         self.read_optional_reference_command(
             &[
-                "pr",
+                defaults::GH_SUBCOMMAND_PR,
                 "view",
                 defaults::FLAG_GH_REPO,
                 repo,
@@ -201,7 +201,7 @@ impl GitHubCli {
         pr_number: &str,
     ) -> Result<PullRequestDetails, String> {
         let output = self.read_command(&[
-            "pr",
+            defaults::GH_SUBCOMMAND_PR,
             "view",
             defaults::FLAG_GH_REPO,
             repo,
@@ -235,10 +235,10 @@ impl GitHubCli {
         body: &str,
     ) -> Result<(), String> {
         let edit_args = [
-            "pr",
+            defaults::GH_SUBCOMMAND_PR,
             "edit",
             pr_number,
-            "-R",
+            defaults::FLAG_GH_REPO,
             repo,
             defaults::FLAG_GH_BODY,
             body,
@@ -271,13 +271,25 @@ impl GitHubCli {
         ))
     }
 
+    fn gh_pr_command_args<'a>(action: &'a str, repo: &'a str, pr_number: &'a str) -> Vec<&'a str> {
+        vec![
+            defaults::GH_SUBCOMMAND_PR,
+            action,
+            defaults::FLAG_GH_REPO,
+            repo,
+            pr_number,
+        ]
+    }
+
     pub(crate) fn add_pull_request_labels(
         &self,
         repo: &str,
         pr_number: &str,
         labels: &[&str],
     ) -> Result<(), String> {
-        let mut args = vec!["pr", "edit", defaults::FLAG_GH_REPO, repo, pr_number];
+        let mut args = Self::gh_pr_command_args(defaults::GH_PR_ACTION_EDIT, repo, pr_number);
+        args.reserve(labels.len() * 2);
+
         for label in labels {
             args.push(defaults::FLAG_GH_LABELS);
             args.push(label);
@@ -319,7 +331,7 @@ impl GitHubCli {
         pr_number: &str,
         auto: bool,
     ) -> Result<(), String> {
-        let mut args = vec!["pr", "merge", defaults::FLAG_GH_REPO, repo, pr_number];
+        let mut args = Self::gh_pr_command_args(defaults::GH_PR_ACTION_MERGE, repo, pr_number);
 
         if auto {
             args.push("--auto");
@@ -336,10 +348,10 @@ impl GitHubCli {
         issue_number: &str,
     ) -> Result<Option<IssueDetails>, String> {
         let output = self.execute_command(&[
-            "issue",
+            defaults::GH_SUBCOMMAND_ISSUE,
             "view",
             issue_number,
-            "-R",
+            defaults::FLAG_GH_REPO,
             repo,
             "--json",
             "title,body,state,labels,assignees",
@@ -365,9 +377,9 @@ impl GitHubCli {
     ) -> Result<Vec<ReferenceNumber>, String> {
         self.read_references_from_command(
             &[
-                "issue",
+                defaults::GH_SUBCOMMAND_ISSUE,
                 "list",
-                "-R",
+                defaults::FLAG_GH_REPO,
                 repo,
                 "--state",
                 "open",
@@ -543,7 +555,7 @@ impl GitHubCli {
             "issue",
             "close",
             issue_number,
-            "-R",
+            defaults::FLAG_GH_REPO,
             repo,
             defaults::FLAG_GH_REASON,
             reason,
@@ -584,7 +596,16 @@ impl GitHubCli {
 
     pub(crate) fn label_exists(&self, repo: &str, label: &str) -> Result<bool, String> {
         let labels = self.read_command(&[
-            "label", "list", "-R", repo, "--limit", "1000", "--json", "name", "--jq", ".[].name",
+            "label",
+            "list",
+            defaults::FLAG_GH_REPO,
+            repo,
+            "--limit",
+            "1000",
+            "--json",
+            "name",
+            "--jq",
+            ".[].name",
         ])?;
 
         Ok(labels.lines().any(|existing| existing.trim() == label))

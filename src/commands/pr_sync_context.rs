@@ -4,75 +4,22 @@ use regex::Regex;
 
 use crate::commands::pr_directive::ParsedPrDirectives;
 use crate::commands::{
-    CommandArgs, DirectiveDecision, GitCli, GitHubCli, IssueDetails, PrDirective,
-    PullRequestCommit, ReferenceKind, ReferenceNumber, ReferenceText,
+    CommandArgs, DirectiveDecision, GitCli, GitHubCli, PrDirective, PrSyncDirectiveFacts,
+    PrSyncIssueSnapshot, PrSyncRefs, PrSyncScan, PullRequestCommit, ReferenceKind, ReferenceNumber,
+    ReferenceText,
 };
 use crate::defaults;
 
-#[allow(dead_code)]
-pub(crate) struct PrSyncRefs {
-    pub(crate) repo: String,
-    pub(crate) pr_number: String,
-    pub(crate) origin_branch: String,
-    pub(crate) target_branch: String,
-}
-
-#[allow(dead_code)]
-pub(crate) struct PrSyncIssueSnapshot {
-    pub(crate) number: String,
-    pub(crate) details: IssueDetails,
-    pub(crate) has_done_in_dev_label: bool,
-}
-
-impl PrSyncIssueSnapshot {
-    pub(crate) fn is_open(&self) -> bool {
-        self.details.state == "OPEN"
-    }
-
-    pub(crate) fn is_closed(&self) -> bool {
-        self.details.state == "CLOSED"
-    }
-
-    pub(crate) fn assignees(&self) -> &[String] {
-        &self.details.assignees
-    }
-
-    pub(crate) fn has_label(&self, label: &str) -> bool {
-        self.details.labels.iter().any(|existing| existing == label)
-    }
-}
-
-#[allow(dead_code)]
-pub(crate) struct PrSyncDirectiveFacts {
-    pub(crate) source_branch_count: usize,
-    pub(crate) conflicting_issue_numbers: Vec<String>,
-    pub(crate) close_only_issue_numbers: Vec<String>,
-    pub(crate) reopen_only_issue_numbers: Vec<String>,
-    pub(crate) inferred_decisions: HashMap<String, DirectiveDecision>,
-}
-
-#[allow(dead_code)]
-pub(crate) struct PrSyncScan {
-    pub(crate) commit_messages_text: String,
-    pub(crate) payload: String,
-    pub(crate) body_and_commit_payload: String,
-    pub(crate) directives: ParsedPrDirectives,
-    pub(crate) directive_facts: PrSyncDirectiveFacts,
-    pub(crate) part_of_refs: Vec<ReferenceNumber>,
-    pub(crate) closing_refs: Vec<ReferenceNumber>,
-    pub(crate) reopening_refs: Vec<ReferenceNumber>,
-    pub(crate) touched_issues: HashMap<String, PrSyncIssueSnapshot>,
-}
-
-#[allow(dead_code)]
 pub(crate) struct PrSyncContext {
     pub(crate) repo: String,
     pub(crate) pr_number: String,
     pub(crate) origin_branch: String,
     pub(crate) target_branch: String,
+    #[allow(dead_code)]
     pub(crate) trigger_kind: String,
     pub(crate) state: String,
     pub(crate) author_login: String,
+    #[allow(dead_code)]
     pub(crate) title: String,
     pub(crate) body: String,
     pub(crate) commits: Vec<PullRequestCommit>,
@@ -262,11 +209,15 @@ impl PrSyncContext {
     ) -> Result<PrSyncRefs, String> {
         let repo = args.resolve_repo()?;
         let pr = args
-            .extract_reference_number("--pr", Some(ReferenceKind::PullRequest))
+            .extract_reference_number(defaults::FLAG_GH_PR, Some(ReferenceKind::PullRequest))
             .ok_or_else(|| "Invalid or missing pr.".to_string())?;
         let pr_number = pr.as_string();
-        let mut target_branch = args.extract_flag_value_or("--base", "").to_string();
-        let mut origin_branch = args.extract_flag_value_or("--head", "").to_string();
+        let mut target_branch = args
+            .extract_flag_value_or(defaults::FLAG_GH_BASE, "")
+            .to_string();
+        let mut origin_branch = args
+            .extract_flag_value_or(defaults::FLAG_GH_HEAD, "")
+            .to_string();
 
         if target_branch.is_empty() || origin_branch.is_empty() {
             let (resolved_target_branch, resolved_origin_branch) =
@@ -281,7 +232,8 @@ impl PrSyncContext {
 
         if target_branch.is_empty() || origin_branch.is_empty() {
             return Err(format!(
-                "Unable to resolve base/head refs for PR #{}.",
+                "{}#{}.",
+                defaults::UNABLE_TO_RESOLVE_BASE_HEAD_REFS,
                 pr_number
             ));
         }
@@ -399,7 +351,9 @@ impl PrSyncContext {
         git: &GitCli,
     ) -> Result<Self, String> {
         let refs = Self::resolve_refs(args, github)?;
-        let worktree = args.extract_flag_value_or("--worktree", ".").to_string();
+        let worktree = args
+            .extract_flag_value_or(defaults::FLAG_GH_WORKTREE, ".")
+            .to_string();
         let trigger_kind = args
             .extract_flag_value_or("--trigger-kind", "manual")
             .to_string();
@@ -452,7 +406,7 @@ impl PrSyncContext {
     }
 
     pub(crate) fn targets_dev(&self) -> bool {
-        self.targets_branch("dev")
+        self.targets_branch(defaults::DEFAULT_DEVELOPMENT_BRANCH)
     }
 
     pub(crate) fn is_open(&self) -> bool {

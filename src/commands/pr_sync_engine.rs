@@ -6,7 +6,7 @@ use crate::commands::pr_sync_context::PrSyncContext;
 use crate::commands::pr_sync_plan::PrSyncPlan;
 use crate::commands::validation_gate_status::ValidationGateState;
 use crate::commands::{
-    BreakingChangeAnalysis, DirectiveDecision, GitCli, GitHubCli, ManagedBodyBlock,
+    BreakingChangeAnalysis, GitCli, GitHubCli, ManagedBodyBlock, PrSyncDirectiveReport,
     PullRequestCommit, ReferenceKind, ReferenceNumber,
 };
 use crate::defaults;
@@ -63,8 +63,13 @@ impl PrSyncEngine {
         context: &PrSyncContext,
     ) -> Result<PrSyncPlan, String> {
         let report = Self::build_directive_report(context)?;
-        let updated_body = Self::update_directive_conflict_body(&context.body, &report);
-        let marker = format!("<!-- directive-conflict-guard:{} -->", context.pr_number);
+        let updated_body = report.update_body(&context.body);
+        let marker = format!(
+            "{} directive-conflict-guard:{} {}",
+            defaults::BEGIN_MARKER_COMMENT,
+            context.pr_number,
+            defaults::END_MARKER_COMMENT
+        );
 
         let mut plan = PrSyncPlan::new().with_body(updated_body);
 
@@ -74,9 +79,12 @@ impl PrSyncEngine {
                     marker.clone(),
                     format!(
                         "{marker}
+{}{}
 ### Directive Conflict Guard
 
-❌ Unresolved Closes/Reopen conflicts detected. Add explicit directive decisions in PR body."
+❌ Unresolved Closes/Reopen conflicts detected. Add explicit directive decisions in PR body.",
+                        defaults::DIRECTIVE_CONFLICT_GUARD_EVALUATED,
+                        context.pr_number
                     ),
                 )
                 .with_guard_error(format!(
@@ -85,12 +93,14 @@ impl PrSyncEngine {
                 ));
         } else if !report.resolved.is_empty() {
             plan = plan.with_comment_upsert(
-                marker,
+                marker.clone(),
                 format!(
-                    "<!-- directive-conflict-guard:{} -->
+                    "{marker}
+{}{}
 ### Directive Conflict Guard
 
 ✅ Directive conflicts resolved via explicit decisions.",
+                    defaults::DIRECTIVE_CONFLICT_GUARD_EVALUATED,
                     context.pr_number
                 ),
             );
@@ -218,13 +228,7 @@ How to restore standard auto-close:
                 continue;
             };
 
-            if !snapshot.is_open()
-                || snapshot
-                    .details
-                    .labels
-                    .iter()
-                    .any(|existing| existing == label)
-            {
+            if !snapshot.is_open() || snapshot.has_label(label) {
                 continue;
             }
 
@@ -251,13 +255,7 @@ How to restore standard auto-close:
                 plan = plan.with_issue_to_reopen(issue_number.clone());
             }
 
-            if label_exists
-                && snapshot
-                    .details
-                    .labels
-                    .iter()
-                    .any(|existing| existing == label)
-            {
+            if label_exists && snapshot.has_label(label) {
                 plan = plan.with_issue_label_to_remove(issue_number, label);
             }
         }
@@ -516,108 +514,8 @@ How to restore standard auto-close:
         Ok(lines.join("\n"))
     }
 
-    fn build_directive_report(context: &PrSyncContext) -> Result<DirectiveReport, String> {
-        let explicit_decision = context.directives().explicit.clone();
-        let allow_inferred = context.source_branch_count() <= 1;
-        let conflicting = context.conflicting_issue_numbers().to_vec();
-
-        let mut resolved = Vec::new();
-        let mut unresolved = Vec::new();
-
-        for issue in conflicting {
-            if let Some(decision) = explicit_decision.get(&issue) {
-                resolved.push(DirectiveResolution {
-                    issue,
-                    decision: *decision,
-                    origin: DataSource::ExplicitDirective,
-                });
-            } else if let Some(decision) = Self::resolve_issue_state_decision(context, &issue) {
-                resolved.push(DirectiveResolution {
-                    issue,
-                    decision,
-                    origin: DataSource::IssueState,
-                });
-            } else if allow_inferred {
-                if let Some(decision) = context.inferred_decisions().get(&issue) {
-                    resolved.push(DirectiveResolution {
-                        issue,
-                        decision: *decision,
-                        origin: DataSource::InferredFromLatestDirective,
-                    });
-                }
-            } else {
-                unresolved.push(DirectiveConflict {
-                    issue,
-                    reason: "Closes + Reopen detected across multiple source branches; explicit decision required.".to_string(),
-                });
-            }
-        }
-
-        if allow_inferred {
-            for issue in context.conflicting_issue_numbers() {
-                let already_recorded = resolved.iter().any(|entry| &entry.issue == issue)
-                    || unresolved.iter().any(|entry| &entry.issue == issue);
-                if !already_recorded {
-                    unresolved.push(DirectiveConflict {
-                        issue: issue.clone(),
-                        reason: "Closes + Reopen detected without explicit decision.".to_string(),
-                    });
-                }
-            }
-        }
-
-        Ok(DirectiveReport {
-            resolved,
-            unresolved,
-        })
-    }
-
-    fn resolve_issue_state_decision(
-        context: &PrSyncContext,
-        issue: &str,
-    ) -> Option<DirectiveDecision> {
-        let snapshot = context.issue_snapshot(issue)?;
-
-        if snapshot.is_closed() {
-            return Some(DirectiveDecision::Reopen);
-        }
-
-        if snapshot.has_done_in_dev_label {
-            return Some(DirectiveDecision::Reopen);
-        }
-
-        if snapshot.is_open() {
-            return Some(DirectiveDecision::Close);
-        }
-
-        None
-    }
-
-    fn update_directive_conflict_body(pr_body: &str, report: &DirectiveReport) -> String {
-        let mut updated_body = pr_body.to_string();
-
-        for issue in report
-            .resolved
-            .iter()
-            .filter(|entry| entry.decision == DirectiveDecision::Close)
-            .map(|entry| entry.issue.as_str())
-        {
-            updated_body = reject_reopen_issue(&updated_body, issue);
-        }
-
-        let clean_body = remove_conflict_block(&updated_body);
-        let conflict_block = build_conflict_block(report);
-
-        if conflict_block.is_empty() {
-            clean_body
-        } else {
-            format!(
-                "{clean_body}
-
-{conflict_block}
-"
-            )
-        }
+    fn build_directive_report(context: &PrSyncContext) -> Result<PrSyncDirectiveReport, String> {
+        PrSyncDirectiveReport::build(context)
     }
 
     fn extract_closing_refs(body: &str) -> Result<Vec<ReferenceNumber>, String> {
@@ -691,101 +589,6 @@ How to restore standard auto-close:
 
         ManagedBodyBlock::replace(pr_body, start, end, &managed_block)
     }
-}
-
-#[derive(Clone, Copy)]
-enum DataSource {
-    ExplicitDirective,
-    IssueState,
-    InferredFromLatestDirective,
-}
-
-impl DataSource {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::ExplicitDirective => "explicit directive",
-            Self::IssueState => "issue state",
-            Self::InferredFromLatestDirective => "inferred from latest directive",
-        }
-    }
-}
-
-#[derive(Clone)]
-struct DirectiveResolution {
-    issue: String,
-    decision: DirectiveDecision,
-    origin: DataSource,
-}
-
-#[derive(Clone)]
-struct DirectiveConflict {
-    issue: String,
-    reason: String,
-}
-
-struct DirectiveReport {
-    resolved: Vec<DirectiveResolution>,
-    unresolved: Vec<DirectiveConflict>,
-}
-
-fn reject_reopen_issue(body: &str, issue: &str) -> String {
-    let regex = Regex::new(&format!(
-        r"(?i)\b(reopen|reopens)\b(\s+)(rejected\s+)?([^\s]*{})\b",
-        regex::escape(issue)
-    ))
-    .expect("reopen reject regex must compile");
-
-    regex
-        .replace_all(body, |captures: &regex::Captures<'_>| {
-            let keyword = captures.get(1).map(|m| m.as_str()).unwrap_or("reopen");
-            let whitespace = captures.get(2).map(|m| m.as_str()).unwrap_or(" ");
-            let reference = captures.get(4).map(|m| m.as_str()).unwrap_or(issue);
-            format!("{keyword}{whitespace}rejected {reference}")
-        })
-        .to_string()
-}
-
-fn remove_conflict_block(body: &str) -> String {
-    ManagedBodyBlock::remove(body, defaults::START_MARKER, defaults::END_MARKER)
-}
-
-fn build_conflict_block(report: &DirectiveReport) -> String {
-    if report.resolved.is_empty() && report.unresolved.is_empty() {
-        return String::new();
-    }
-
-    let mut lines = vec![
-        defaults::START_MARKER.to_string(),
-        "### Issue Directive Decisions".to_string(),
-    ];
-
-    if !report.resolved.is_empty() {
-        lines.push(String::new());
-        lines.push("Resolved decisions:".to_string());
-        for entry in &report.resolved {
-            lines.push(format!(
-                "- {} => {} ({})",
-                entry.issue,
-                entry.decision.as_str(),
-                entry.origin.as_str()
-            ));
-        }
-    }
-
-    if !report.unresolved.is_empty() {
-        lines.push(String::new());
-        lines.push("❌ Unresolved conflicts (merge blocked):".to_string());
-        for entry in &report.unresolved {
-            lines.push(format!("- {}: {}", entry.issue, entry.reason));
-        }
-        lines.push(String::new());
-        lines.push("Required decision format:".to_string());
-        lines.push("- `Directive Decision: #<issue> => close`".to_string());
-        lines.push("- `Directive Decision: #<issue> => reopen`".to_string());
-    }
-
-    lines.push(defaults::END_MARKER.to_string());
-    lines.join("\n")
 }
 
 fn issue_directive_only_line(line: &str) -> bool {

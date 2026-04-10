@@ -1,6 +1,6 @@
 use crate::{
     commands::{
-        CommandArgs, GitCli, GitHubCli, PrSyncApply, PrSyncContext, PrSyncEngine, pr_sync_context,
+        CommandArgs, GitCli, GitHubCli, PrSyncApply, PrSyncContext, PrSyncEngine, PrSyncRefs,
     },
     defaults,
 };
@@ -62,7 +62,7 @@ impl PullRequestAutomation {
         let context = PrSyncContext::collect_for_pr(
             &self.github,
             &self.git,
-            pr_sync_context::PrSyncRefs {
+            PrSyncRefs {
                 repo: repo.clone(),
                 pr_number: pr_number.clone(),
                 origin_branch: head_ref.clone(),

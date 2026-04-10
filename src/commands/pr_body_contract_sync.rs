@@ -1,6 +1,9 @@
-use crate::commands::{
-    CommandArgs, GitCli, GitHubActions, GitHubCli, PrSyncApply, PrSyncContext, PrSyncEngine,
-    ReferenceKind,
+use crate::{
+    commands::{
+        CommandArgs, GitCli, GitHubActions, GitHubCli, PrSyncApply, PrSyncContext, PrSyncEngine,
+        ReferenceKind,
+    },
+    defaults,
 };
 
 pub(crate) struct PrBodyContractSync {
@@ -23,7 +26,7 @@ impl PrBodyContractSync {
     pub(crate) fn resolve_context_to_github_output(&self) -> Result<(), String> {
         match self
             .args
-            .extract_reference_number("--pr", Some(ReferenceKind::PullRequest))
+            .extract_reference_number(defaults::FLAG_GH_PR, Some(ReferenceKind::PullRequest))
         {
             Some(_) => {}
             None => {
@@ -53,7 +56,7 @@ impl PrBodyContractSync {
             .clone()
             .ok_or_else(|| "PR sync plan did not produce a body.".to_string())?;
 
-        if self.args.has_flag("--write-pr") {
+        if self.args.has_flag(defaults::FLAG_GH_WRITE_PR) {
             if generated_body != context.body {
                 PrSyncApply::apply(&self.github, &context, &plan)?;
                 println!("Updated PR body: #{}", context.pr_number);

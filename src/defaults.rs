@@ -46,3 +46,27 @@ pub(crate) const FLAG_GH_REASON: &str = "--reason";
 pub(crate) const FLAG_GH_MERGE: &str = "--merge";
 pub(crate) const FLAG_GH_DELETE_BRANCH: &str = "--delete-branch";
 pub(crate) const FLAG_GH_STATE: &str = "--state";
+pub(crate) const GH_SUBCOMMAND_PR: &str = "pr";
+pub(crate) const GH_PR_ACTION_EDIT: &str = "edit";
+pub(crate) const GH_PR_ACTION_MERGE: &str = "merge";
+pub(crate) const GH_SUBCOMMAND_ISSUE: &str = "issue";
+pub(crate) const FLAG_GH_PR: &str = "--pr";
+pub(crate) const ALL_CHILD_ISSUES_CLOSED_MESSAGE: &str =
+    "All required child issues are closed. This parent can be closed.";
+pub(crate) const SOME_CHILD_ISSUES_STILL_OPEN_MESSAGE: &str =
+    "Some required child issues are still open:\n";
+pub(crate) const GUARD_ACTION_PARENT_REOPENED_MESSAGE: &str =
+    "\nGuard action: parent was reopened because required children are still open.";
+pub(crate) const ALL_CHILD_ISSUES_CLOSED_AUTO_CLOSE_MESSAGE: &str =
+    "All required child issues are closed. Auto-closed by parent-issue-guard.";
+pub(crate) const BEGIN_MARKER_COMMENT: &str = "<!--";
+pub(crate) const END_MARKER_COMMENT: &str = "-->";
+pub(crate) const FLAG_GH_WRITE_PR: &str = "--write-pr";
+pub(crate) const DIRECTIVE_CONFLICT_GUARD_EVALUATED: &str =
+    "Directive conflict guard evaluated for PR #";
+pub(crate) const UNABLE_TO_RESOLVE_BASE_HEAD_REFS: &str =
+    "Unable to resolve base/head refs for PR #";
+pub(crate) const CLOSES_REOPEN_DETECTED_ACROSS_MULTIPLE_SOURCE_BRANCHES: &str =
+    "Closes + Reopen detected across multiple source branches; explicit decision required.";
+pub(crate) const CLOSES_REOPEN_DETECTED_WITHOUT_EXPLICIT_DECISION: &str =
+    "Closes + Reopen detected without explicit decision.";

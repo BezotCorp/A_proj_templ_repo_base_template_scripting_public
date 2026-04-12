@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use crate::commands::pr_directive::ParsedPrDirectives;
 use crate::commands::{
-    CommandArgs, DirectiveDecision, GitCli, GitHubCli, PrSyncIssueSnapshot, PrSyncRefs, PrSyncScan,
-    PrSyncScanCollector, PullRequestCommit, ReferenceKind, ReferenceNumber,
+    CommandArgs, DirectiveDecision, GitCli, GitHubCli, PrSyncContextCollector, PrSyncIssueSnapshot,
+    PrSyncRefsResolver, PrSyncScan, PullRequestCommit, ReferenceNumber,
 };
 use crate::defaults;
 
@@ -25,90 +25,21 @@ pub(crate) struct PrSyncContext {
 }
 
 impl PrSyncContext {
-    fn read_pr_refs(
-        github: &GitHubCli,
-        repo: &str,
-        pr_number: &str,
-    ) -> Result<(String, String), String> {
-        let details = github.read_pull_request_details(repo, pr_number)?;
-        Ok((details.base_ref_name, details.head_ref_name))
-    }
-
     pub(crate) fn resolve_refs(
         args: &CommandArgs,
         github: &GitHubCli,
-    ) -> Result<PrSyncRefs, String> {
-        let repo = args.resolve_repo()?;
-        let pr = args
-            .extract_reference_number(defaults::FLAG_GH_PR, Some(ReferenceKind::PullRequest))
-            .ok_or_else(|| "Invalid or missing pr.".to_string())?;
-        let pr_number = pr.as_string();
-        let mut target_branch = args
-            .extract_flag_value_or(defaults::FLAG_GH_BASE, "")
-            .to_string();
-        let mut origin_branch = args
-            .extract_flag_value_or(defaults::FLAG_GH_HEAD, "")
-            .to_string();
-
-        if target_branch.is_empty() || origin_branch.is_empty() {
-            let (resolved_target_branch, resolved_origin_branch) =
-                Self::read_pr_refs(github, &repo, &pr_number)?;
-            if target_branch.is_empty() {
-                target_branch = resolved_target_branch;
-            }
-            if origin_branch.is_empty() {
-                origin_branch = resolved_origin_branch;
-            }
-        }
-
-        if target_branch.is_empty() || origin_branch.is_empty() {
-            return Err(format!(
-                "{}#{}.",
-                defaults::UNABLE_TO_RESOLVE_BASE_HEAD_REFS,
-                pr_number
-            ));
-        }
-
-        Ok(PrSyncRefs {
-            repo,
-            pr_number,
-            origin_branch,
-            target_branch,
-        })
+    ) -> Result<crate::commands::PrSyncRefs, String> {
+        PrSyncRefsResolver::resolve(args, github)
     }
 
     pub(crate) fn collect_for_pr(
         github: &GitHubCli,
         git: &GitCli,
-        refs: PrSyncRefs,
+        refs: crate::commands::PrSyncRefs,
         worktree: String,
         trigger_kind: String,
     ) -> Result<Self, String> {
-        let _ = git.fetch_branches(&worktree, &refs.target_branch, &refs.origin_branch);
-
-        let pr_details = github.read_pull_request_details(&refs.repo, &refs.pr_number)?;
-        let title = pr_details.title;
-        let body = pr_details.body;
-        let state = pr_details.state;
-        let author_login = pr_details.author_login;
-        let commits = github.read_pull_request_commits(&refs.repo, &refs.pr_number)?;
-        let (commits, scan) =
-            PrSyncScanCollector::collect(github, &refs.repo, &title, &body, commits)?;
-
-        Ok(Self {
-            repo: refs.repo,
-            pr_number: refs.pr_number,
-            origin_branch: refs.origin_branch,
-            target_branch: refs.target_branch,
-            trigger_kind,
-            state,
-            author_login,
-            title,
-            body,
-            commits,
-            worktree,
-            scan,
-        })
+        PrSyncContextCollector::collect_for_pr(github, git, refs, worktree, trigger_kind)
     }
 
     pub(crate) fn collect_for_existing_pr(
@@ -119,12 +50,13 @@ impl PrSyncContext {
         worktree: String,
         trigger_kind: String,
     ) -> Result<Self, String> {
-        let (target_branch, origin_branch) = Self::read_pr_refs(github, &repo, &pr_number)?;
+        let (target_branch, origin_branch) =
+            PrSyncRefsResolver::read_pr_refs(github, &repo, &pr_number)?;
 
         Self::collect_for_pr(
             github,
             git,
-            PrSyncRefs {
+            crate::commands::PrSyncRefs {
                 repo,
                 pr_number,
                 origin_branch,

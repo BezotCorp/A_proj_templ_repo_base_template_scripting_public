@@ -1,4 +1,6 @@
-use crate::commands::{CommandArgs, GitCli, GitHubCli, PrSyncApply, PrSyncContext, PrSyncEngine};
+use crate::commands::{
+    CommandArgs, GitCli, GitHubCli, PrSyncApply, PrSyncContext, PrSyncEngine, PrSyncIssueEffects,
+};
 
 pub(crate) struct PrAutoClosesEnrichment {
     pub(crate) args: CommandArgs,
@@ -29,7 +31,7 @@ impl PrAutoClosesEnrichment {
             return Ok(());
         }
 
-        if PrSyncEngine::collect_part_of_issue_numbers(&context).is_empty() {
+        if PrSyncIssueEffects::collect_part_of_issue_numbers(&context).is_empty() {
             println!(
                 "PR #{}: no Part of refs detected; nothing to enrich.",
                 pr_number

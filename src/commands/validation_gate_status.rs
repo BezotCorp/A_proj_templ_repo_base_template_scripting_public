@@ -14,22 +14,44 @@ impl ValidationGateState {
 
         if self.breaking_change.is_breaking() {
             lines.push("- Breaking change".to_string());
-            lines.push("- Breaking scope:".to_string());
-            lines.push(format!(
-                "  - crate(s): {}",
-                if self.breaking_change.scopes().is_empty() {
-                    "unknown".to_string()
-                } else {
-                    self.breaking_change
-                        .scopes()
-                        .iter()
-                        .map(|scope| format!("`{scope}`"))
-                        .collect::<Vec<_>>()
-                        .join(", ")
+            lines.push("- Impact:".to_string());
+
+            if self.breaking_change.affected_crates().is_empty() {
+                lines.push("  - affected crate(s): unknown".to_string());
+            } else {
+                for impact in self.breaking_change.affected_crates() {
+                    lines.push(format!("  - affected crate: `{}`", impact.crate_name()));
+                    lines.push(format!(
+                        "    - commit(s): {}",
+                        if impact.commits().is_empty() {
+                            "unknown".to_string()
+                        } else {
+                            impact
+                                .commits()
+                                .iter()
+                                .map(|commit| format!("`{commit}`"))
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        }
+                    ));
+                    lines.push(format!(
+                        "    - file(s): {}",
+                        if impact.files().is_empty() {
+                            "unknown".to_string()
+                        } else {
+                            impact
+                                .files()
+                                .iter()
+                                .map(|file| format!("`{file}`"))
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        }
+                    ));
                 }
-            ));
+            }
+
             lines.push(format!(
-                "  - source commit(s): {}",
+                "  - all breaking commit(s): {}",
                 if self.breaking_change.commits().is_empty() {
                     "unknown".to_string()
                 } else {

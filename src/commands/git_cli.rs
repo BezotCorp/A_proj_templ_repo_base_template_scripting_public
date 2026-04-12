@@ -116,6 +116,29 @@ impl GitCli {
             .collect())
     }
 
+    pub(crate) fn show_commit_files(
+        &self,
+        worktree: &str,
+        commit: &str,
+    ) -> Result<Vec<String>, String> {
+        let output = Self::git_command()
+            .args(["show", "--name-only", "--pretty=format:", commit])
+            .current_dir(worktree)
+            .output()
+            .map_err(|error| format!("Failed to execute git show: {error}"))?;
+
+        if !output.status.success() {
+            return Ok(Vec::new());
+        }
+
+        Ok(String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(ToString::to_string)
+            .collect())
+    }
+
     pub(crate) fn has_diff(&self, worktree: &str) -> Result<bool, String> {
         let output = Self::git_command()
             .args(["diff", "--quiet"])

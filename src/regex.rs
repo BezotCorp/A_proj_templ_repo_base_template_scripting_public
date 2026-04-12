@@ -32,6 +32,3 @@ pub(crate) static BREAKING_CHANGE_NEGATIVE_REGEX: LazyLock<Result<Regex, regex::
 
 pub(crate) static BREAKING_CONVENTIONAL_COMMIT_REGEX: LazyLock<Result<Regex, regex::Error>> =
     LazyLock::new(|| Regex::new(r"(?i)^\s*[a-z][a-z0-9_-]*(?:\([a-z0-9_.,/\-]+\))?!:\s+"));
-
-pub(crate) static BREAKING_SCOPE_SUBJECT_REGEX: LazyLock<Result<Regex, regex::Error>> =
-    LazyLock::new(|| Regex::new(r"(?i)^\s*[a-z][a-z0-9_-]*\(([a-z0-9_.,/\-]+)\)!:\s+"));

@@ -1,4 +1,4 @@
-use crate::commands::{GitHubCli, PrSyncContext, PrSyncIssueAction, PrSyncPlan};
+use crate::commands::{GitHubCli, PrSyncContext, PrSyncPlan};
 
 pub(crate) struct PrSyncApply;
 
@@ -33,23 +33,7 @@ impl PrSyncApply {
         }
 
         for issue_action in &plan.issue_actions {
-            match issue_action {
-                PrSyncIssueAction::AddLabel {
-                    issue_number,
-                    label,
-                } => {
-                    github.add_issue_label(&context.repo, issue_number, label)?;
-                }
-                PrSyncIssueAction::RemoveLabel {
-                    issue_number,
-                    label,
-                } => {
-                    github.remove_issue_label(&context.repo, issue_number, label)?;
-                }
-                PrSyncIssueAction::Reopen { issue_number } => {
-                    github.reopen_issue(&context.repo, issue_number)?;
-                }
-            }
+            issue_action.apply(github, &context.repo)?;
         }
 
         if let Some(error) = plan.guard_errors.first() {

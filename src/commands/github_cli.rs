@@ -8,6 +8,7 @@ use crate::commands::{
     IssueDetails, PullRequestCommit, PullRequestDetails, ReferenceInput, ReferenceKind,
     ReferenceNumber, milestone_summary::MilestoneSummary,
 };
+use crate::format::{json_object_string_list, json_string, parse_json};
 
 pub(crate) struct GitHubCli;
 
@@ -209,22 +210,22 @@ impl GitHubCli {
             "--json",
             "title,body,state,baseRefName,headRefName,author,mergeable,mergeStateStatus",
         ])?;
-        let payload = self.parse_json(output.as_bytes(), "pull request details")?;
+        let payload = parse_json(output.as_bytes(), "pull request details")?;
 
         Ok(PullRequestDetails {
-            title: self.json_string(&payload, "title"),
-            body: self.json_string(&payload, "body"),
-            state: self.json_string(&payload, "state"),
-            base_ref_name: self.json_string(&payload, "baseRefName"),
-            head_ref_name: self.json_string(&payload, "headRefName"),
+            title: json_string(&payload, "title"),
+            body: json_string(&payload, "body"),
+            state: json_string(&payload, "state"),
+            base_ref_name: json_string(&payload, "baseRefName"),
+            head_ref_name: json_string(&payload, "headRefName"),
             author_login: payload
                 .get("author")
                 .and_then(|author| author.get("login"))
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_string(),
-            mergeable: self.json_string(&payload, "mergeable"),
-            merge_state_status: self.json_string(&payload, "mergeStateStatus"),
+            mergeable: json_string(&payload, "mergeable"),
+            merge_state_status: json_string(&payload, "mergeStateStatus"),
         })
     }
 
@@ -361,13 +362,13 @@ impl GitHubCli {
             return Ok(None);
         }
 
-        let payload = self.parse_json(&output.stdout, "issue details")?;
+        let payload = parse_json(&output.stdout, "issue details")?;
         Ok(Some(IssueDetails {
-            title: self.json_string(&payload, "title"),
-            body: self.json_string(&payload, "body"),
-            state: self.json_string(&payload, "state"),
-            labels: self.json_object_string_list(&payload, "labels", "name"),
-            assignees: self.json_object_string_list(&payload, "assignees", "login"),
+            title: json_string(&payload, "title"),
+            body: json_string(&payload, "body"),
+            state: json_string(&payload, "state"),
+            labels: json_object_string_list(&payload, "labels", "name"),
+            assignees: json_object_string_list(&payload, "assignees", "login"),
         }))
     }
 
@@ -875,20 +876,15 @@ impl GitHubCli {
         let mut comments = Vec::new();
 
         for line in output.lines() {
-            let payload = self.parse_json(line.as_bytes(), "issue comment")?;
+            let payload = parse_json(line.as_bytes(), "issue comment")?;
             let Some(id) = payload.get("id").and_then(Value::as_u64) else {
                 continue;
             };
-            let body = self.json_string(&payload, "body");
+            let body = json_string(&payload, "body");
             comments.push((id, body));
         }
 
         Ok(comments)
-    }
-
-    fn parse_json(&self, input: &[u8], label: &str) -> Result<Value, String> {
-        serde_json::from_slice(input)
-            .map_err(|error| format!("Failed to parse {label} JSON: {error}"))
     }
 
     fn read_graphql_value(&self, args: &[&str]) -> Result<Value, String> {
@@ -897,7 +893,7 @@ impl GitHubCli {
         let output = self.execute_api(&graphql_args)?;
 
         if output.status.success() {
-            self.parse_json(&output.stdout, "graphql response")
+            parse_json(&output.stdout, "graphql response")
         } else {
             Err(format!(
                 "gh {:?} failed: {}",
@@ -905,24 +901,5 @@ impl GitHubCli {
                 String::from_utf8_lossy(&output.stderr).trim()
             ))
         }
-    }
-
-    fn json_string(&self, payload: &Value, key: &str) -> String {
-        payload
-            .get(key)
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string()
-    }
-
-    fn json_object_string_list(&self, payload: &Value, key: &str, field: &str) -> Vec<String> {
-        payload
-            .get(key)
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|value| value.get(field).and_then(Value::as_str))
-            .map(ToString::to_string)
-            .collect()
     }
 }

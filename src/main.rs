@@ -3,6 +3,7 @@
 mod cli;
 mod commands;
 mod defaults;
+mod format;
 mod regex;
 
 use crate::cli::AutomationCli;

@@ -1,18 +1,11 @@
 use std::collections::HashSet;
 
 use crate::{
-    commands::{CommandArgs, GitHubCli, ReferenceInput, ReferenceKind, ReferenceNumber},
+    commands::{
+        CommandArgs, GitHubCli, ParentCommentStats, ReferenceInput, ReferenceKind, ReferenceNumber,
+    },
     defaults,
 };
-
-struct ParentCommentStats<'a> {
-    total: usize,
-    closed_count: usize,
-    open_count: usize,
-    open_lines: &'a str,
-    parent_state: &'a str,
-    strict_guard: bool,
-}
 
 pub(crate) struct ParentGuard {
     pub(crate) args: CommandArgs,
@@ -108,17 +101,15 @@ impl ParentGuard {
             }
         }
 
-        let comment = self.build_parent_comment(
-            parent,
-            ParentCommentStats {
-                total,
-                closed_count,
-                open_count,
-                open_lines: &open_lines,
-                parent_state: parent_details.state.as_str(),
-                strict_guard,
-            },
-        );
+        let comment = ParentCommentStats::new(
+            total,
+            closed_count,
+            open_count,
+            &open_lines,
+            parent_details.state.as_str(),
+            strict_guard,
+        )
+        .build_parent_comment(&parent.as_string());
 
         self.github.upsert_issue_comment_by_marker(
             repo,
@@ -211,33 +202,5 @@ impl ParentGuard {
         }
 
         references
-    }
-
-    fn build_parent_comment(
-        &self,
-        parent: &ReferenceNumber,
-        stats: ParentCommentStats<'_>,
-    ) -> String {
-        let mut comment = format!(
-            "<!-- parent-issue-status:{} -->\n{}\nParent: {}\n\n- Required children detected: {}\n- Closed: {}\n- Open: {}\n\n",
-            parent.as_string(),
-            defaults::PARENT_STATUS_TITLE,
-            parent.show_number(),
-            stats.total,
-            stats.closed_count,
-            stats.open_count
-        );
-
-        if stats.open_count == 0 {
-            comment.push_str(defaults::ALL_CHILD_ISSUES_CLOSED_MESSAGE);
-        } else {
-            comment.push_str(defaults::SOME_CHILD_ISSUES_STILL_OPEN_MESSAGE);
-            comment.push_str(stats.open_lines);
-            if stats.strict_guard && stats.parent_state == "CLOSED" {
-                comment.push_str(defaults::GUARD_ACTION_PARENT_REOPENED_MESSAGE);
-            }
-        }
-
-        comment
     }
 }

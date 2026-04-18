@@ -6,7 +6,7 @@ use crate::defaults::{self, GITHUB_COMMAND};
 
 use crate::commands::{
     IssueDetails, PullRequestCommit, PullRequestDetails, ReferenceInput, ReferenceKind,
-    ReferenceNumber, milestone_summary::MilestoneSummary,
+    ReferenceNumber,
 };
 use crate::format::{json_object_string_list, json_string, parse_json};
 
@@ -221,7 +221,7 @@ impl GitHubCli {
             author_login: payload
                 .get("author")
                 .and_then(|author| author.get("login"))
-                .and_then(Value::as_str)
+                .and_then(|v| v.as_str())
                 .unwrap_or("")
                 .to_string(),
             mergeable: json_string(&payload, "mergeable"),
@@ -467,37 +467,6 @@ impl GitHubCli {
                 Err(error)
             }
         })
-    }
-
-    pub(crate) fn list_open_milestones(&self, repo: &str) -> Result<Vec<MilestoneSummary>, String> {
-        let output = self.read_api(&[
-            &format!("repos/{repo}/milestones?state=open"),
-            "--paginate",
-            "--jq",
-            ".[] | [.number, (.title // \"\"), (.open_issues // 0)] | @tsv",
-        ])?;
-
-        let mut milestones = Vec::new();
-
-        for line in output.lines() {
-            let mut parts = line.split('\t');
-            let Some(number) = parts.next().and_then(|value| value.parse::<u64>().ok()) else {
-                continue;
-            };
-            let title = parts.next().unwrap_or("").to_string();
-            let open_issues = parts
-                .next()
-                .and_then(|value| value.parse::<u64>().ok())
-                .unwrap_or(0);
-
-            milestones.push(MilestoneSummary {
-                number,
-                title,
-                open_issues,
-            });
-        }
-
-        Ok(milestones)
     }
 
     pub(crate) fn close_milestone(&self, repo: &str, milestone_number: u64) -> Result<(), String> {

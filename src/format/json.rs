@@ -22,3 +22,7 @@ pub(crate) fn json_object_string_list(payload: &Value, key: &str, field: &str) -
         .map(ToString::to_string)
         .collect()
 }
+
+pub(crate) fn value_json() -> Value {
+    Value::Object(Default::default())
+}

@@ -1,4 +1,6 @@
-use crate::commands::{CommandArgs, GitHubCli, ParentGuard, ReferenceKind};
+use crate::commands::{
+    CommandArgs, GitHubCli, ParentGuard, ReferenceKind, milestone_summary::MilestoneSummary,
+};
 
 pub(crate) struct ClosureHygiene {
     pub(crate) args: CommandArgs,
@@ -26,7 +28,8 @@ impl ClosureHygiene {
             )?;
         }
 
-        for milestone in self.github.list_open_milestones(&repo)? {
+        let milestones = MilestoneSummary::list_open_milestones(&repo, &self.github)?;
+        for milestone in milestones {
             if milestone.open_issues != 0 {
                 continue;
             }

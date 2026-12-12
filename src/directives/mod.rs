@@ -10,6 +10,9 @@ mod issue_outcomes;
 mod managed_closes_block;
 mod neutralization_plan;
 
+#[cfg(test)]
+mod tests;
+
 pub(crate) use self::automation_keywords::AutomationKeywords;
 pub(crate) use self::decision_origin::DecisionOrigin;
 pub(crate) use self::directive_conflict::DirectiveConflict;

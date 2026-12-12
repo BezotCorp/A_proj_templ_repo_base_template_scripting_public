@@ -10,6 +10,9 @@ mod raw_collection;
 mod scan_data;
 mod scan_loader;
 
+#[cfg(test)]
+mod tests;
+
 pub(crate) use self::branch_head::BranchHead;
 pub(crate) use self::collected_commits::CollectedCommits;
 pub(crate) use self::collected_pull::CollectedPull;

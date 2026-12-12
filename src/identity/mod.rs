@@ -13,6 +13,9 @@ mod resolution_mode;
 mod resolved_identities;
 mod users_file;
 
+#[cfg(test)]
+mod tests;
+
 pub(crate) use self::external_account::ExternalAccount;
 pub(crate) use self::external_user_id::ExternalUserId;
 pub(crate) use self::gitea_file::GiteaFile;

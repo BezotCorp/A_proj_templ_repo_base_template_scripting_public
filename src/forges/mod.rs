@@ -18,6 +18,9 @@ mod repo_path;
 mod transport;
 mod user_parser;
 
+#[cfg(test)]
+mod tests;
+
 pub(crate) use self::forge::Forge;
 pub(crate) use self::forge_access::ForgeAccess;
 pub(crate) use self::forge_config::ForgeConfig;

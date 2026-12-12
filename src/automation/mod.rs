@@ -9,6 +9,9 @@ mod identity_link;
 mod issue_reopen_on_dev;
 mod repo_scanner;
 
+#[cfg(test)]
+mod tests;
+
 pub(crate) use self::auto_add_closes::AutoAddCloses;
 pub(crate) use self::automation_context::AutomationContext;
 pub(crate) use self::body_contract::BodyContract;

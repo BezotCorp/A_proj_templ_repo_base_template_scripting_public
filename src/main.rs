@@ -13,6 +13,8 @@ mod records;
 mod regex;
 mod scan;
 mod storage;
+#[cfg(test)]
+mod test_support;
 
 use std::{env, process};
 

@@ -15,7 +15,11 @@ impl AutomationContext {
         let item_number = args.resolve_item_number()?;
         let cache = ScanLoader::load(args)?;
 
-        Ok(Self { cache, item_number })
+        Ok(Self::from_parts(cache, item_number))
+    }
+
+    pub(crate) fn from_parts(cache: ScanData, item_number: u64) -> Self {
+        Self { cache, item_number }
     }
 
     pub(crate) fn item_number(&self) -> u64 {

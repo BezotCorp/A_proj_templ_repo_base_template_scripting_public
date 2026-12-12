@@ -1,44 +1,43 @@
 use std::process;
 
-use crate::{commands::CommandArgs, common_context::CommonContext};
-
-// ---------------------------------------------------------------------------
-// Trait
-// ---------------------------------------------------------------------------
-
-pub(crate) trait Command {
-    fn run(&self) -> Result<(), String>;
-    fn help(&self) -> &'static str;
-}
+use crate::constants::{FLAG_HELP, FLAG_HELP_SHORT};
+use crate::defaults::{
+    AUTO_ADD_CLOSES, AUTOMATION_BRANCH, CLOSURE_NEUTRALIZER, CLOSURE_NEUTRALIZER_REEVALUATE,
+    CLOSURE_NEUTRALIZER_SKIP_CHECK, DIRECTIVE_CONFLICT_GUARD, GENERATE_PR_DESCRIPTION,
+    GUARD_PR_BODY_CONTRACT, HELP, REOPEN_ON_DEV, RESOLVE_PR_BODY_CONTEXT, SCAN,
+};
+use crate::{command::Command, commands::CommandArgs, common_context::CommonContext};
 
 // ---------------------------------------------------------------------------
 // CLI
 // ---------------------------------------------------------------------------
 
 pub(crate) struct AutomationCli {
-    args: CommandArgs,
+    context: CommonContext,
 }
 
 impl AutomationCli {
     pub(crate) fn new(args: CommandArgs) -> Self {
-        Self { args }
+        Self {
+            context: CommonContext::new(args),
+        }
     }
 
-    pub(crate) fn handle_subcommand(&self, subcommand: &str) {
-        let context = CommonContext::new(self.args.clone());
-
-        match subcommand {
-            "" | "help" | "--help" | "-h" => {
+    pub(crate) fn handle_subcommand(&self) {
+        match self.context.args().subcommand() {
+            "" | HELP | FLAG_HELP | FLAG_HELP_SHORT => {
                 self.print_help();
             }
             name => {
-                let Some(command) = self.resolve(name, &context) else {
+                let Some(command) = self.resolve(name) else {
                     eprintln!("Unknown automation subcommand: {name}");
                     eprintln!("Run 'automation help' for available commands.");
                     process::exit(1);
                 };
 
-                if self.args.has_flag("--help") || self.args.has_flag("-h") {
+                if self.context.args().has_flag(FLAG_HELP)
+                    || self.context.args().has_flag(FLAG_HELP_SHORT)
+                {
                     println!("{}", command.help());
                     return;
                 }
@@ -54,7 +53,8 @@ impl AutomationCli {
     /// Map a subcommand name to its implementation.
     ///
     /// Returns `None` for unknown subcommands.
-    fn resolve<'a>(&self, name: &str, context: &'a CommonContext) -> Option<Box<dyn Command + 'a>> {
+    fn resolve(&self, name: &str) -> Option<Box<dyn Command + '_>> {
+        let context = &self.context;
         // Import commands locally to keep this function readable.
         use crate::auto_add_closes::AutoAddCloses;
         use crate::body_contract::BodyContract;
@@ -64,16 +64,16 @@ impl AutomationCli {
         use crate::repo_scanner::RepoScanner;
 
         match name {
-            "closure-neutralizer" => Some(Box::new(ClosureNeutralizer::new(context))),
-            "closure-neutralizer-reevaluate" => Some(Box::new(ClosureNeutralizer::new(context))),
-            "closure-neutralizer-skip-check" => Some(Box::new(ClosureNeutralizer::new(context))),
-            "directive-conflict-guard" => Some(Box::new(DirectiveConflictGuard::new(context))),
-            "generate-pr-description" => Some(Box::new(BodyContract::new(context))),
-            "guard-pr-body-contract" => Some(Box::new(BodyContract::new(context))),
-            "reopen-on-dev" => Some(Box::new(IssueReopenOnDev::new(context))),
-            "resolve-pr-body-context" => Some(Box::new(BodyContract::new(context))),
-            "scan" => Some(Box::new(RepoScanner::new(context))),
-            "auto-add-closes" => Some(Box::new(AutoAddCloses::new(context))),
+            CLOSURE_NEUTRALIZER
+            | CLOSURE_NEUTRALIZER_REEVALUATE
+            | CLOSURE_NEUTRALIZER_SKIP_CHECK => Some(Box::new(ClosureNeutralizer::new(context))),
+            DIRECTIVE_CONFLICT_GUARD => Some(Box::new(DirectiveConflictGuard::new(context))),
+            GENERATE_PR_DESCRIPTION | GUARD_PR_BODY_CONTRACT | RESOLVE_PR_BODY_CONTEXT => {
+                Some(Box::new(BodyContract::new(context)))
+            }
+            REOPEN_ON_DEV => Some(Box::new(IssueReopenOnDev::new(context))),
+            SCAN => Some(Box::new(RepoScanner::new(context))),
+            AUTO_ADD_CLOSES => Some(Box::new(AutoAddCloses::new(context))),
             _ => None,
         }
     }
@@ -82,17 +82,17 @@ impl AutomationCli {
         println!("Usage: automation <subcommand> [options]");
         println!();
         println!("Available subcommands:");
-        println!("  closure-neutralizer    Neutralize invalid closure refs");
-        println!("  closure-neutralizer-reevaluate    Re-evaluate refs after issue edits");
+        println!("  {CLOSURE_NEUTRALIZER}    Neutralize invalid closure refs");
+        println!("  {CLOSURE_NEUTRALIZER_REEVALUATE}    Re-evaluate refs after issue edits");
         println!(
-            "  closure-neutralizer-skip-check    Decide whether body edit rerun can be skipped"
+            "  {CLOSURE_NEUTRALIZER_SKIP_CHECK}    Decide whether body edit rerun can be skipped"
         );
-        println!("  directive-conflict-guard    Guard Closes/Reopen conflicts in a PR");
-        println!("  generate-pr-description    Generate or write the PR body contract");
-        println!("  guard-pr-body-contract    Fail if the PR body is out of sync");
-        println!("  reopen-on-dev    Reopen issues referenced by a PR targeting dev");
-        println!("  resolve-pr-body-context    Resolve body sync context for GitHub Actions");
-        println!("  scan    Fetch repo data and publish RON files to automation-branch");
+        println!("  {DIRECTIVE_CONFLICT_GUARD}    Guard Closes/Reopen conflicts in a PR");
+        println!("  {GENERATE_PR_DESCRIPTION}    Generate or write the PR body contract");
+        println!("  {GUARD_PR_BODY_CONTRACT}    Fail if the PR body is out of sync");
+        println!("  {REOPEN_ON_DEV}    Reopen issues referenced by a PR targeting dev");
+        println!("  {RESOLVE_PR_BODY_CONTEXT}    Resolve body sync context for GitHub Actions");
+        println!("  {SCAN}    Fetch repo data and publish RON files to {AUTOMATION_BRANCH}");
         println!();
         println!("Run 'automation <subcommand> --help' for subcommand-specific usage.");
     }

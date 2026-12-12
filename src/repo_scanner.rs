@@ -1,8 +1,10 @@
+use crate::constants::{GITHUB_API_URL, GITHUB_ENV_APP_TOKEN, GITHUB_MISSING_APP_TOKEN};
+use crate::defaults::{AUTOMATION_BRANCH, DEFAULT_WORKTREE, REPO_SCANNER_HELP};
+use crate::latest_index::LatestIndex;
 use std::env;
 
-use crate::automation_cli::Command;
+use crate::command::Command;
 use crate::common_context::CommonContext;
-use crate::defaults;
 use crate::github_scanner::GithubScanner;
 use crate::manager_files::FileManager;
 
@@ -18,13 +20,13 @@ impl<'a> RepoScanner<'a> {
 
 impl<'a> Command for RepoScanner<'a> {
     fn run(&self) -> Result<(), String> {
-        let repo = self.context.args.resolve_repo()?;
-        let worktree = ".";
+        let repo = self.context.args().resolve_repo()?;
+        let worktree = DEFAULT_WORKTREE;
 
-        let token = env::var("APP_GH_TOKEN")
-            .map_err(|_| "Missing APP_GH_TOKEN environment variable.".to_string())?;
+        let token =
+            env::var(GITHUB_ENV_APP_TOKEN).map_err(|_| GITHUB_MISSING_APP_TOKEN.to_string())?;
 
-        let scanner = GithubScanner::new("https://api.github.com", &token)
+        let scanner = GithubScanner::new(GITHUB_API_URL, &token)
             .map_err(|error| format!("Failed to initialize scanner: {error}"))?;
 
         let issues = scanner
@@ -36,9 +38,9 @@ impl<'a> Command for RepoScanner<'a> {
         let commits = scanner
             .fetch_commits(&repo)
             .map_err(|error| format!("Failed to fetch commits: {error}"))?;
-        let latest = scanner.build_latest_index(&issues, &prs, &commits);
+        let latest = LatestIndex::new(&issues, &prs, &commits);
 
-        let manager = FileManager::new(&self.context.git, worktree);
+        let manager = FileManager::new(self.context.git(), worktree);
         manager.publish(&issues, &prs, &commits, &latest)?;
 
         println!(
@@ -46,20 +48,13 @@ impl<'a> Command for RepoScanner<'a> {
             issues.len(),
             prs.len(),
             commits.len(),
-            defaults::AUTOMATION_BRANCH,
+            AUTOMATION_BRANCH,
         );
 
         Ok(())
     }
 
     fn help(&self) -> &'static str {
-        "Usage: automation scan [--repo <owner/repo>]\n\
-         \n\
-         Fetches all issues, pull requests, and commits from the repository\n\
-         and publishes RON data files to the automation-branch.\n\
-         \n\
-         Environment variables:\n\
-           APP_GH_TOKEN   GitHub App installation token (required)\n\
-           GH_REPO        Repository in owner/repo format (fallback for --repo)"
+        REPO_SCANNER_HELP
     }
 }

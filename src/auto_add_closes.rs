@@ -1,6 +1,6 @@
-use crate::automation_cli::Command;
-use crate::commands::GithubCli;
+use crate::command::Command;
 use crate::common_context::CommonContext;
+use crate::defaults::{AUTO_ADD_CLOSES_HELP, AUTO_CLOSES_UPDATED_BODY};
 use crate::scan_cache::ScanCache;
 
 pub(crate) struct AutoAddCloses<'a> {
@@ -15,24 +15,24 @@ impl<'a> AutoAddCloses<'a> {
 
 impl<'a> Command for AutoAddCloses<'a> {
     fn run(&self) -> Result<(), String> {
-        let worktree = self.context.args.worktree().map_err(|e| e.to_string())?;
-        let pr_number = self.context.args.pr_number().map_err(|e| e.to_string())?;
-        let repo = self.context.args.repo().map_err(|e| e.to_string())?;
+        let worktree = self.context.args().worktree().map_err(|e| e.to_string())?;
+        let pr_number = self.context.args().pr_number().map_err(|e| e.to_string())?;
+        let repo = self.context.args().repo().map_err(|e| e.to_string())?;
 
-        let scan_cache = ScanCache::load(&worktree)?;
+        let scan_cache = ScanCache::new(&worktree)?;
 
         if let Some(pr) = scan_cache.pull_request(pr_number) {
-            if !pr.metadata.is_open {
+            if !pr.metadata().is_open() {
                 println!("PR #{} is not open; skipping.", pr_number);
                 return Ok(());
             }
 
-            if !pr.targets_dev {
+            if !pr.targets_dev() {
                 println!("PR #{} does not target dev; skipping.", pr_number);
                 return Ok(());
             }
 
-            if pr.part_of_refs.is_empty() {
+            if pr.part_of_refs().is_empty() {
                 println!(
                     "PR #{}: no Part of refs detected; nothing to enrich.",
                     pr_number
@@ -40,11 +40,10 @@ impl<'a> Command for AutoAddCloses<'a> {
                 return Ok(());
             }
 
-            let github = GithubCli;
-            github.update_pull_request_body(
+            self.context.github().update_pull_request_body(
                 &repo,
                 pr_number,
-                "Updated body with auto-managed Closes refs.",
+                AUTO_CLOSES_UPDATED_BODY,
             )?;
 
             println!(
@@ -59,6 +58,6 @@ impl<'a> Command for AutoAddCloses<'a> {
     }
 
     fn help(&self) -> &'static str {
-        "Usage: automation auto-add-closes --pr <number> [--repo <owner/repo>] [--worktree <path>]"
+        AUTO_ADD_CLOSES_HELP
     }
 }

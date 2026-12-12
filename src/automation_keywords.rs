@@ -1,10 +1,9 @@
 use std::collections::HashMap;
 
+use crate::constants::CANCEL_CLOSES_KEY;
+use crate::defaults::{CLOSE_KEY, REOPEN_KEY};
 use crate::regex::{DIRECTIVE_DECISION_REGEX, ISSUE_DIRECTIVE_EVENT_REGEX};
 
-const CLOSE_KEY: &str = "Closes";
-const REOPEN_KEY: &str = "Reopen";
-const CANCEL_CLOSES_KEY: &str = "Cancel-closes";
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(crate) enum AutomationKeywords {
     Closes,
@@ -13,7 +12,7 @@ pub(crate) enum AutomationKeywords {
 }
 
 impl AutomationKeywords {
-    pub(crate) fn as_str(&self) -> &'static str {
+    fn as_str(&self) -> &'static str {
         match *self {
             Self::Closes => CLOSE_KEY,
             Self::Reopen => REOPEN_KEY,
@@ -31,11 +30,11 @@ impl AutomationKeywords {
     }
 
     pub(crate) fn is_closing_action(&self) -> bool {
-        matches!(self, AutomationKeywords::Closes)
+        matches!(self, Self::Closes)
     }
 
     pub(crate) fn is_reopening_action(&self) -> bool {
-        matches!(self, AutomationKeywords::Reopen)
+        matches!(self, Self::Reopen)
     }
 
     pub(crate) fn parse_directives(payload: &str) -> Result<HashMap<String, Self>, String> {

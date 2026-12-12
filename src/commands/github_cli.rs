@@ -1,38 +1,42 @@
-use std::env;
+use crate::constants::{
+    GITHUB_ACCEPT, GITHUB_API_ERROR, GITHUB_API_URL, GITHUB_API_VERSION, GITHUB_API_VERSION_HEADER,
+    GITHUB_AUTH_SCHEME, GITHUB_CLI_USER_AGENT, GITHUB_ENV_APP_TOKEN, GITHUB_ENV_OUTPUT,
+    GITHUB_ENV_TOKEN, GITHUB_MISSING_TOKEN, GITHUB_STATE_OPEN, GITHUB_UNREADABLE_BODY,
+};
+use crate::defaults::DEFAULT_PER_PAGE;
 
-use reqwest::blocking::Client;
+use std::{env, fmt, fs::OpenOptions, io::Write};
+
+use crate::commands::IssueComment;
+use reqwest::blocking::{Client, Response};
 use reqwest::header;
-use serde::Deserialize;
 use serde_json::json;
 
 pub(crate) struct GithubCli;
 
 impl GithubCli {
+    pub(crate) fn new() -> Self {
+        Self
+    }
+
     pub(crate) fn update_pull_request_body(
         &self,
         repo: &str,
         pull_request_number: u64,
         body: &str,
     ) -> Result<(), String> {
-        let url = format!("https://api.github.com/repos/{repo}/pulls/{pull_request_number}");
+        let url = format!("{GITHUB_API_URL}/repos/{repo}/pulls/{pull_request_number}");
         let response = self
             .client()?
             .patch(url)
             .json(&json!({ "body": body }))
-            .send()
-            .map_err(|error| format!("Failed to update PR #{pull_request_number} body: {error}"))?;
+            .send();
 
-        if response.status().is_success() {
-            return Ok(());
-        }
-
-        Err(format!(
-            "Failed to update PR #{pull_request_number} body: GitHub API returned {}: {}",
-            response.status(),
-            response
-                .text()
-                .unwrap_or_else(|_| "(unreadable body)".to_string())
-        ))
+        Self::check_response(
+            response,
+            format_args!("Failed to update PR #{pull_request_number} body"),
+        )
+        .map(|_| ())
     }
 
     pub(crate) fn upsert_issue_comment_by_marker(
@@ -46,72 +50,45 @@ impl GithubCli {
         let existing = self
             .read_issue_comments(&client, repo, issue_number)?
             .into_iter()
-            .find(|comment| comment.body.contains(marker));
+            .find(|comment| comment.contains_marker(marker));
 
         if let Some(comment) = existing {
             let url = format!(
-                "https://api.github.com/repos/{repo}/issues/comments/{}",
-                comment.id
+                "{GITHUB_API_URL}/repos/{repo}/issues/comments/{}",
+                comment.id()
             );
-            let response = client
-                .patch(url)
-                .json(&json!({ "body": body }))
-                .send()
-                .map_err(|error| format!("Failed to update PR #{issue_number} comment: {error}"))?;
+            let response = client.patch(url).json(&json!({ "body": body })).send();
 
-            if response.status().is_success() {
-                return Ok(());
-            }
-
-            return Err(format!(
-                "Failed to update PR #{issue_number} comment: GitHub API returned {}: {}",
-                response.status(),
-                response
-                    .text()
-                    .unwrap_or_else(|_| "(unreadable body)".to_string())
-            ));
+            return Self::check_response(
+                response,
+                format_args!("Failed to update PR #{issue_number} comment"),
+            )
+            .map(|_| ());
         }
 
-        let url = format!("https://api.github.com/repos/{repo}/issues/{issue_number}/comments");
-        let response = client
-            .post(url)
-            .json(&json!({ "body": body }))
-            .send()
-            .map_err(|error| format!("Failed to create PR #{issue_number} comment: {error}"))?;
+        let url = format!("{GITHUB_API_URL}/repos/{repo}/issues/{issue_number}/comments");
+        let response = client.post(url).json(&json!({ "body": body })).send();
 
-        if response.status().is_success() {
-            return Ok(());
-        }
-
-        Err(format!(
-            "Failed to create PR #{issue_number} comment: GitHub API returned {}: {}",
-            response.status(),
-            response
-                .text()
-                .unwrap_or_else(|_| "(unreadable body)".to_string())
-        ))
+        Self::check_response(
+            response,
+            format_args!("Failed to create PR #{issue_number} comment"),
+        )
+        .map(|_| ())
     }
 
     pub(crate) fn reopen_issue(&self, repo: &str, issue_number: u64) -> Result<(), String> {
-        let url = format!("https://api.github.com/repos/{repo}/issues/{issue_number}");
+        let url = format!("{GITHUB_API_URL}/repos/{repo}/issues/{issue_number}");
         let response = self
             .client()?
             .patch(url)
-            .json(&json!({ "state": "open" }))
-            .send()
-            .map_err(|error| format!("Failed to reopen issue #{issue_number}: {error}"))?;
+            .json(&json!({ "state": GITHUB_STATE_OPEN }))
+            .send();
 
-        if response.status().is_success() {
-            return Ok(());
-        }
-
-        Err(format!(
-            "Failed to reopen issue #{issue_number}: GitHub API returned {}: {}",
-            response.status(),
-            response
-                .text()
-                .unwrap_or_else(|_| "(unreadable body)".to_string())
-        ))
+        Self::check_response(
+            response,
+            format_args!("Failed to reopen issue #{issue_number}"),
+        )
+        .map(|_| ())
     }
 
     pub(crate) fn remove_issue_label(
@@ -120,48 +97,61 @@ impl GithubCli {
         issue_number: u64,
         label: &str,
     ) -> Result<(), String> {
-        let label = encode_path_segment(label);
-        let url =
-            format!("https://api.github.com/repos/{repo}/issues/{issue_number}/labels/{label}");
-        let response = self.client()?.delete(url).send().map_err(|error| {
-            format!("Failed to remove label from issue #{issue_number}: {error}")
-        })?;
+        let label = Self::encode_path_segment(label);
+        let url = format!("{GITHUB_API_URL}/repos/{repo}/issues/{issue_number}/labels/{label}");
+        let response = self.client()?.delete(url).send();
 
-        if response.status().is_success() || response.status().as_u16() == 404 {
+        if response
+            .as_ref()
+            .is_ok_and(|r| r.status() == reqwest::StatusCode::NOT_FOUND)
+        {
             return Ok(());
         }
+        Self::check_response(
+            response,
+            format_args!("Failed to remove label from issue #{issue_number}"),
+        )
+        .map(|_| ())
+    }
 
-        Err(format!(
-            "Failed to remove label from issue #{issue_number}: GitHub API returned {}: {}",
-            response.status(),
-            response
-                .text()
-                .unwrap_or_else(|_| "(unreadable body)".to_string())
-        ))
+    fn check_response(
+        result: Result<Response, reqwest::Error>,
+        operation: fmt::Arguments<'_>,
+    ) -> Result<Response, String> {
+        let response = result.map_err(|error| format!("{operation}: {error}"))?;
+        let status = response.status();
+        if status.is_success() {
+            return Ok(response);
+        }
+
+        let body = response
+            .text()
+            .unwrap_or_else(|_| GITHUB_UNREADABLE_BODY.to_string());
+        Err(format!("{operation}: {GITHUB_API_ERROR} {status}: {body}"))
     }
 
     fn client(&self) -> Result<Client, String> {
-        let token = env::var("APP_GH_TOKEN")
-            .or_else(|_| env::var("GH_TOKEN"))
-            .map_err(|_| "Missing APP_GH_TOKEN or GH_TOKEN environment variable.".to_string())?;
+        let token = env::var(GITHUB_ENV_APP_TOKEN)
+            .or_else(|_| env::var(GITHUB_ENV_TOKEN))
+            .map_err(|_| GITHUB_MISSING_TOKEN.to_string())?;
 
         let mut headers = header::HeaderMap::new();
         headers.insert(
             header::AUTHORIZATION,
-            header::HeaderValue::from_str(&format!("Bearer {token}"))
+            header::HeaderValue::from_str(&format!("{GITHUB_AUTH_SCHEME} {token}"))
                 .map_err(|error| format!("Invalid GitHub token header: {error}"))?,
         );
         headers.insert(
             header::USER_AGENT,
-            header::HeaderValue::from_static("repo-base-template-scripting"),
+            header::HeaderValue::from_static(GITHUB_CLI_USER_AGENT),
         );
         headers.insert(
             header::ACCEPT,
-            header::HeaderValue::from_static("application/vnd.github+json"),
+            header::HeaderValue::from_static(GITHUB_ACCEPT),
         );
         headers.insert(
-            "X-GitHub-Api-Version",
-            header::HeaderValue::from_static("2022-11-28"),
+            GITHUB_API_VERSION_HEADER,
+            header::HeaderValue::from_static(GITHUB_API_VERSION),
         );
 
         Client::builder()
@@ -177,46 +167,48 @@ impl GithubCli {
         issue_number: u64,
     ) -> Result<Vec<IssueComment>, String> {
         let url = format!(
-            "https://api.github.com/repos/{repo}/issues/{issue_number}/comments?per_page=100"
+            "{GITHUB_API_URL}/repos/{repo}/issues/{issue_number}/comments?per_page={DEFAULT_PER_PAGE}"
         );
-        let response = client
-            .get(url)
-            .send()
-            .map_err(|error| format!("Failed to list PR #{issue_number} comments: {error}"))?;
+        let response = client.get(url).send();
 
-        if !response.status().is_success() {
-            return Err(format!(
-                "Failed to list PR #{issue_number} comments: GitHub API returned {}: {}",
-                response.status(),
-                response
-                    .text()
-                    .unwrap_or_else(|_| "(unreadable body)".to_string())
-            ));
-        }
+        let response = Self::check_response(
+            response,
+            format_args!("Failed to list PR #{issue_number} comments"),
+        )?;
 
         response
             .json::<Vec<IssueComment>>()
             .map_err(|error| format!("Failed to parse PR #{issue_number} comments: {error}"))
     }
-}
 
-#[derive(Deserialize)]
-struct IssueComment {
-    id: u64,
-    body: String,
-}
+    fn encode_path_segment(value: &str) -> String {
+        let mut encoded = String::new();
 
-fn encode_path_segment(value: &str) -> String {
-    let mut encoded = String::new();
-
-    for byte in value.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
-                encoded.push(byte as char);
+        for byte in value.bytes() {
+            match byte {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                    encoded.push(byte as char);
+                }
+                _ => encoded.push_str(&format!("%{byte:02X}")),
             }
-            _ => encoded.push_str(&format!("%{byte:02X}")),
         }
+
+        encoded
     }
 
-    encoded
+    pub(crate) fn write_output(key: &str, value: &str) -> Result<(), String> {
+        if let Ok(path) = env::var(GITHUB_ENV_OUTPUT) {
+            let mut file = OpenOptions::new()
+                .append(true)
+                .create(true)
+                .open(&path)
+                .map_err(|error| format!("Failed to open GITHUB_OUTPUT at {path}: {error}"))?;
+            writeln!(file, "{key}={value}")
+                .map_err(|error| format!("Failed to write GITHUB_OUTPUT: {error}"))?;
+        } else {
+            println!("{key}={value}");
+        }
+
+        Ok(())
+    }
 }

@@ -1,58 +1,18 @@
-#![allow(dead_code)]
-
 pub(crate) const DEFAULT_BRANCH: &str = "main";
 pub(crate) const DEFAULT_DEVELOPMENT_BRANCH: &str = "dev";
 pub(crate) const DEFAULT_REMOTE: &str = "origin";
-pub(crate) const KEY_GITHUB_ENV: &str = "GITHUB_ENV";
-pub(crate) const FLAG_SOURCE_BRANCH: &str = "--source-branch";
-pub(crate) const FLAG_TARGET_BRANCH: &str = "--target-branch";
-pub(crate) const FLAG_SYNC_BRANCH: &str = "--sync-branch";
-pub(crate) const FLAG_PR_NUMBER: &str = "--pr-number";
-pub(crate) const FLAG_GH_BASE: &str = "--base";
-pub(crate) const FLAG_GH_HEAD: &str = "--head";
-pub(crate) const FLAG_GH_TITLE: &str = "--title";
-pub(crate) const FLAG_GH_WORKTREE: &str = "--worktree";
-pub(crate) const FLAG_GH_LABELS: &str = "--labels";
-pub(crate) const FLAG_GH_LABEL: &str = "--label";
-pub(crate) const FLAG_GH_BODY: &str = "--body";
-pub(crate) const FLAG_GH_REPO: &str = "--repo";
+
 pub(crate) const SYNC_MAIN_INTO_DEV: &str = "sync/main-into-dev";
-pub(crate) const GIT_COMMAND: &str = "git";
-pub(crate) const GITHUB_COMMAND: &str = "gh";
-pub(crate) const RUSTFMT_COMMAND: &str = "rustfmt";
+
 pub(crate) const PREFIX_ISSUE_AND_PR: &str = "#";
 pub(crate) const START_MARKER: &str = "<!-- directive-conflicts:start -->";
 pub(crate) const END_MARKER: &str = "<!-- directive-conflicts:end -->";
 pub(crate) const AUTO_CLOSES_START: &str = "<!-- auto-closes:start -->";
 pub(crate) const AUTO_CLOSES_END: &str = "<!-- auto-closes:end -->";
 pub(crate) const PARENT_STATUS_TITLE: &str = "### Parent Issue Status";
-pub(crate) const DONE_IN_DEV_LABEL: &str = "done-in-dev";
-pub(crate) const RUST_CARGO_TOML: &str = "Cargo.toml";
-pub(crate) const RUST_CARGO_LOCK: &str = "Cargo.lock";
-pub(crate) const ENV_GH_REPO: &str = "GH_REPO";
-pub(crate) const FLAG_GH_ISSUE: &str = "--issue";
-pub(crate) const FLAG_GIT_NAME_ONLY: &str = "--name-only";
-pub(crate) const REQUIRED_MISSING_LABEL: &str = "issue-required-missing";
-pub(crate) const AUTOMATION_FAILED_LABEL: &str = "automation-failed";
-pub(crate) const FLAG_GH_PREVIOUS_BODY: &str = "--previous-body";
-pub(crate) const FLAG_GH_CURRENT_BODY: &str = "--current-body";
-pub(crate) const FLAG_GH_MODE: &str = "--mode";
-pub(crate) const FLAG_GH_CHILD: &str = "--child";
-pub(crate) const FLAG_GH_STRICT_GUARD: &str = "--strict-guard";
-pub(crate) const FLAG_GH_METHOD: &str = "--method";
-pub(crate) const FLAG_GH_REMOVE_LABEL: &str = "--remove-label";
-pub(crate) const FLAG_GH_PAGINATE: &str = "--paginate";
-pub(crate) const FLAG_GH_ADD_LABEL: &str = "--add-label";
-pub(crate) const FLAG_GH_COMMENT: &str = "--comment";
-pub(crate) const FLAG_GH_REASON: &str = "--reason";
-pub(crate) const FLAG_GH_MERGE: &str = "--merge";
-pub(crate) const FLAG_GH_DELETE_BRANCH: &str = "--delete-branch";
-pub(crate) const FLAG_GH_STATE: &str = "--state";
-pub(crate) const GH_SUBCOMMAND_PR: &str = "pr";
-pub(crate) const GH_PR_ACTION_EDIT: &str = "edit";
-pub(crate) const GH_PR_ACTION_MERGE: &str = "merge";
-pub(crate) const GH_SUBCOMMAND_ISSUE: &str = "issue";
-pub(crate) const FLAG_GH_PR: &str = "--pr";
+
+pub(crate) const RUSTFMT_COMMAND: &str = "rustfmt";
+
 pub(crate) const ALL_CHILD_ISSUES_CLOSED_MESSAGE: &str =
     "All required child issues are closed. This parent can be closed.";
 pub(crate) const SOME_CHILD_ISSUES_STILL_OPEN_MESSAGE: &str =
@@ -63,18 +23,103 @@ pub(crate) const ALL_CHILD_ISSUES_CLOSED_AUTO_CLOSE_MESSAGE: &str =
     "All required child issues are closed. Auto-closed by parent-issue-guard.";
 pub(crate) const BEGIN_MARKER_COMMENT: &str = "<!--";
 pub(crate) const END_MARKER_COMMENT: &str = "-->";
-pub(crate) const FLAG_GH_WRITE_PR: &str = "--write-pr";
 pub(crate) const DIRECTIVE_CONFLICT_GUARD_EVALUATED: &str =
     "Directive conflict guard evaluated for PR #";
 pub(crate) const UNABLE_TO_RESOLVE_BASE_HEAD_REFS: &str =
     "Unable to resolve base/head refs for PR #";
-pub(crate) const CLOSES_REOPEN_DETECTED_ACROSS_MULTIPLE_SOURCE_BRANCHES: &str =
-    "Closes + Reopen detected across multiple source branches; explicit decision required.";
-pub(crate) const CLOSES_REOPEN_DETECTED_WITHOUT_EXPLICIT_DECISION: &str =
-    "Closes + Reopen detected without explicit decision.";
 pub(crate) const AUTOMATION_BRANCH: &str = "automation-branch";
-pub(crate) const ISSUES_PATH: &str = "scan/issues.ron";
-pub(crate) const PRS_PATH: &str = "scan/prs.ron";
-pub(crate) const COMMITS_PATH: &str = "scan/commits.ron";
 pub(crate) const SCAN_DIR: &str = "scan";
-pub(crate) const LATEST_PATH: &str = "scan/latest.ron";
+pub(crate) const GUARD_COMMENT_TITLE: &str = "### Directive Conflict Guard";
+pub(crate) const MULTI_SOURCE_BRANCH_REASON: &str =
+    "Closes + Reopen detected across multiple source branches; explicit decision required.";
+pub(crate) const NO_EXPLICIT_DECISION_REASON: &str =
+    "Closes + Reopen detected without explicit decision.";
+pub(crate) const CLOSE_KEY: &str = "Closes";
+pub(crate) const REOPEN_KEY: &str = "Reopen";
+
+pub(crate) const DEFAULT_WORKTREE: &str = ".";
+pub(crate) const DEFAULT_PER_PAGE: u32 = 100;
+pub(crate) const CHANGE_FOOTPRINT_LIMIT: usize = 24;
+pub(crate) const DIRECTIVE_EVENT_REGEX_ERROR: &str = "Issue directive event regex failed";
+
+pub(crate) const RESOLVE_PR_BODY_CONTEXT: &str = "resolve-pr-body-context";
+pub(crate) const GENERATE_PR_DESCRIPTION: &str = "generate-pr-description";
+pub(crate) const GUARD_PR_BODY_CONTRACT: &str = "guard-pr-body-contract";
+pub(crate) const AUTOMATION: &str = "automation";
+pub(crate) const HELP: &str = "help";
+pub(crate) const CLOSURE_NEUTRALIZER: &str = "closure-neutralizer";
+pub(crate) const CLOSURE_NEUTRALIZER_REEVALUATE: &str = "closure-neutralizer-reevaluate";
+pub(crate) const CLOSURE_NEUTRALIZER_SKIP_CHECK: &str = "closure-neutralizer-skip-check";
+pub(crate) const DIRECTIVE_CONFLICT_GUARD: &str = "directive-conflict-guard";
+pub(crate) const REOPEN_ON_DEV: &str = "reopen-on-dev";
+pub(crate) const SCAN: &str = "scan";
+pub(crate) const AUTO_ADD_CLOSES: &str = "auto-add-closes";
+pub(crate) const BODY_CONTRACT_HELP: &str = "Usage:\n\
+         automation resolve-pr-body-context --pr <number> [--base <branch>] [--head <branch>]\n\
+         automation generate-pr-description --pr <number> [--repo <owner/repo>] [--write-pr]\n\
+         automation guard-pr-body-contract --pr <number> [--repo <owner/repo>]";
+pub(crate) const CLOSURE_NEUTRALIZER_HELP: &str = "Usage:\n\
+         automation closure-neutralizer --pr <number> [--repo <owner/repo>]\n\
+         automation closure-neutralizer-reevaluate --issue <number> [--repo <owner/repo>]\n\
+         automation closure-neutralizer-skip-check --previous-body <text> --current-body <text>";
+pub(crate) const AUTO_ADD_CLOSES_HELP: &str =
+    "Usage: automation auto-add-closes --pr <number> [--repo <owner/repo>] [--worktree <path>]";
+pub(crate) const REPO_SCANNER_HELP: &str = "Usage: automation scan [--repo <owner/repo>]\n\
+         \n\
+         Fetches all issues, pull requests, and commits from the repository\n\
+         and publishes RON data files to the automation-branch.\n\
+         \n\
+         Environment variables:\n\
+           APP_GH_TOKEN   GitHub App installation token (required)\n\
+           GH_REPO        Repository in owner/repo format (fallback for --repo)";
+pub(crate) const DIRECTIVE_CONFLICT_GUARD_HELP: &str = "Usage: automation directive-conflict-guard --pr <number> [--repo <owner/repo>] [--worktree <path>]\n\
+         \n\
+         Reads scan/*.ron from the local worktree or origin/automation-branch.\n\
+         Detects issues referenced by both Closes/Fixes and Reopen in the PR\n\
+         title, body, or PR commit messages. Writes a managed decision block\n\
+         into the PR body and fails when conflicts remain unresolved.";
+pub(crate) const ISSUE_REOPEN_ON_DEV_HELP: &str = "Usage: automation reopen-on-dev --pr <number> [--repo <owner/repo>] [--label <label>] [--worktree <path>]\n\
+         \n\
+         Reads scan/*.ron from the local worktree or origin/automation-branch.\n\
+         If the PR targets dev, every `reopen #N` reference in the PR title,\n\
+         body, or PR commit messages reopens the issue and removes done-in-dev.";
+
+pub(crate) const FLAG_VALUE_REQUIRED: &str = "flag requires a value";
+pub(crate) const FLAG_REQUIRED: &str = "flag is required";
+pub(crate) const MISSING_REPOSITORY: &str =
+    "Missing repository. Use --repo or GH_REPO/GITHUB_REPOSITORY.";
+pub(crate) const INVALID_PR_NUMBER: &str = "Invalid PR number";
+pub(crate) const MISSING_ISSUE_NUMBER: &str = "Missing issue number. Use --issue <number>.";
+pub(crate) const MISSING_PR_NUMBER: &str = "Missing PR number. Use --pr <number>.";
+
+pub(crate) const PR_BODY_MISMATCH: &str = "PR body contract mismatch after auto-sync.";
+pub(crate) const BREAKING_CHANGE_GATE: &str = "### Validation Gate\n\n- Breaking change";
+pub(crate) const NO_BREAKING_CHANGE_GATE: &str = "### Validation Gate\n\n- No breaking change";
+pub(crate) const CLOSED_ISSUES_HEADING: &str = "#### Closes/Fixes";
+pub(crate) const REOPENED_ISSUES_HEADING: &str = "#### Reopened";
+pub(crate) const NO_RESOLVED_ISSUES: &str = "- No resolved issues detected.";
+pub(crate) const NO_REOPENED_ISSUES: &str = "- No reopened issues detected.";
+pub(crate) const NO_KEY_CHANGES: &str = "- No significant items detected.";
+pub(crate) const NO_CHANGED_FILES: &str = "- No changed files detected for this branch range.";
+pub(crate) const MERGE_PR_PREFIX: &str = "Merge pull request #";
+
+pub(crate) const DIRECTIVE_DECISIONS_HEADING: &str = "### Issue Directive Decisions";
+pub(crate) const RESOLVED_DECISIONS_HEADING: &str = "Resolved decisions:";
+pub(crate) const UNRESOLVED_CONFLICTS_HEADING: &str = "Unresolved conflicts (merge blocked):";
+pub(crate) const DECISION_FORMAT_HEADING: &str = "Required decision format:";
+pub(crate) const CLOSE_DECISION_EXAMPLE: &str = "- `Directive Decision: #<issue> => close`";
+pub(crate) const REOPEN_DECISION_EXAMPLE: &str = "- `Directive Decision: #<issue> => reopen`";
+
+pub(crate) const MISSING_LABEL_REASON: &str = "label issue-required-missing is set on issue";
+
+pub(crate) const AUTO_CLOSES_UPDATED_BODY: &str = "Updated body with auto-managed Closes refs.";
+pub(crate) const GUARD_UNRESOLVED_MESSAGE: &str =
+    "Unresolved Closes/Reopen conflicts detected. Add explicit directive decisions in PR body.";
+pub(crate) const GUARD_RESOLVED_MESSAGE: &str =
+    "Directive conflicts resolved via explicit decisions or issue state.";
+pub(crate) const NEUTRALIZATION_HEADING: &str = "### Closure Neutralization Status";
+pub(crate) const NO_NEUTRALIZATION_MESSAGE: &str =
+    "No non-compliant closure refs detected. No neutralization applied.";
+pub(crate) const NEUTRALIZATION_MESSAGE: &str =
+    "Non-compliant issue references were neutralized to prevent incorrect auto-close.";
+pub(crate) const RESTORE_AUTO_CLOSE_HELP: &str = "\nHow to restore standard auto-close:\n- Fix issue required fields/title contract if applicable.\n- Remove or adjust `Reopen #...` for issues that should close now.\n- Remove `rejected` from closure lines in the PR body.";

@@ -7,8 +7,12 @@ use ron::ser::{PrettyConfig, to_string_pretty};
 use serde::Serialize;
 
 use crate::commands::GitCli;
-use crate::defaults::{COMMITS_PATH, ISSUES_PATH, LATEST_PATH, PRS_PATH, SCAN_DIR};
-use crate::github_scanner::{CommitRecord, IssueRecord, LatestIndex, PullRequestRecord};
+use crate::commit_record::CommitRecord;
+use crate::constants::{PATH_COMMITS, PATH_ISSUES, PATH_LATEST, PATH_PRS};
+use crate::defaults::SCAN_DIR;
+use crate::issue_record::IssueRecord;
+use crate::latest_index::LatestIndex;
+use crate::pull_request_record::PullRequestRecord;
 
 const COMMIT_MESSAGE: &str = "chore(automation): update scan data";
 
@@ -35,10 +39,10 @@ impl<'a> FileManager<'a> {
 
         let pretty = PrettyConfig::default();
 
-        self.write(ISSUES_PATH, issues, &pretty)?;
-        self.write(PRS_PATH, prs, &pretty)?;
-        self.write(COMMITS_PATH, commits, &pretty)?;
-        self.write(LATEST_PATH, latest, &pretty)?;
+        self.write(PATH_ISSUES, issues, &pretty)?;
+        self.write(PATH_PRS, prs, &pretty)?;
+        self.write(PATH_COMMITS, commits, &pretty)?;
+        self.write(PATH_LATEST, latest, &pretty)?;
 
         self.git.add_all(self.worktree)?;
         self.git.commit(self.worktree, COMMIT_MESSAGE)?;

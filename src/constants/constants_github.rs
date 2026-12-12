@@ -21,7 +21,7 @@ pub(crate) const GITHUB_OUTPUT_PR_NUMBER: &str = "pr_number";
 pub(crate) const GITHUB_OUTPUT_BASE_REF: &str = "base_ref";
 pub(crate) const GITHUB_OUTPUT_HEAD_REF: &str = "head_ref";
 
-pub(crate) const GITHUB_CLI_USER_AGENT: &str = "repo-base-template-scripting";
+pub(crate) const GITHUB_API_USER_AGENT: &str = "repo-base-template-scripting";
 pub(crate) const GITHUB_MISSING_TOKEN: &str =
     "Missing APP_GH_TOKEN or GH_TOKEN environment variable.";
 

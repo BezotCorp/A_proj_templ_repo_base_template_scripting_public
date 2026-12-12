@@ -30,3 +30,11 @@ pub(crate) const FLAG_GIT_NAME_ONLY: &str = "--name-only";
 pub(crate) const FLAG_GH_WRITE_PR: &str = "--write-pr";
 pub(crate) const FLAG_HELP: &str = "--help";
 pub(crate) const FLAG_HELP_SHORT: &str = "-h";
+
+pub(crate) const FLAG_FORGE: &str = "--forge";
+pub(crate) const FLAG_FORGE_URL: &str = "--forge-url";
+pub(crate) const FLAG_FULL: &str = "--full";
+pub(crate) const FLAG_STRICT_IDENTITIES: &str = "--strict-identities";
+pub(crate) const FLAG_INTERNAL_ID: &str = "--internal-id";
+pub(crate) const FLAG_EXTERNAL_ID: &str = "--external-id";
+pub(crate) const FLAG_LOGIN: &str = "--login";

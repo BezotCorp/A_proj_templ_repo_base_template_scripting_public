@@ -25,15 +25,4 @@ impl Url {
             .map_or(url.len(), |index| scheme_end + index);
         Some(&url[..host_end])
     }
-
-    /// Normalize a base URL: trimmed, no trailing slash, lowercase scheme and host.
-    pub(crate) fn normalize_base(url: &str) -> Result<String, String> {
-        let trimmed = url.trim().trim_end_matches('/');
-        let origin = Self::origin(trimmed)
-            .filter(|origin| origin.starts_with("https://") || origin.starts_with("http://"))
-            .ok_or_else(|| format!("Invalid forge URL '{url}': expected http(s)://host[/path]."))?;
-        let path = &trimmed[origin.len()..];
-
-        Ok(format!("{}{path}", origin.to_ascii_lowercase()))
-    }
 }

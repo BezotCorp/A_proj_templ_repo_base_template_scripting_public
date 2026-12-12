@@ -3,13 +3,12 @@ use std::env;
 use crate::constants::{
     DEFAULT_DATA_BRANCH, DEFAULT_DATA_REPO, ENV_DATA_BRANCH, ENV_DATA_REPO, ENV_DATA_TOKEN,
     ENV_DATA_URL, GIT_BASIC_AUTH_USER, GITHUB_ENV_APP_TOKEN, GITHUB_WEB_URL, PATH_IDENTITY_GITEA,
-    PATH_IDENTITY_GITHUB, PATH_IDENTITY_USERS,
+    PATH_IDENTITY_GITHUB, PATH_IDENTITY_USERS, REGISTRY_COMMIT_MESSAGE,
 };
-use crate::format::Url;
-use crate::identity::registry::IdentityRegistry;
+use crate::forges::RepoPath;
+use crate::format::BaseUrl;
+use crate::identity::IdentityRegistry;
 use crate::storage::{GitRemote, GitStore, PublishOutcome};
-
-const REGISTRY_COMMIT_MESSAGE: &str = "chore(identities): update identity registry";
 
 /// The identity registry as persisted in the central private data repository.
 pub(crate) struct IdentityStore {
@@ -23,9 +22,9 @@ impl IdentityStore {
     pub(crate) fn from_env() -> Result<Self, String> {
         let repo = env::var(ENV_DATA_REPO).unwrap_or_else(|_| DEFAULT_DATA_REPO.to_string());
         let branch = env::var(ENV_DATA_BRANCH).unwrap_or_else(|_| DEFAULT_DATA_BRANCH.to_string());
-        let base = Url::normalize_base(
-            &env::var(ENV_DATA_URL).unwrap_or_else(|_| GITHUB_WEB_URL.to_string()),
-        )?;
+        let base =
+            BaseUrl::parse(&env::var(ENV_DATA_URL).unwrap_or_else(|_| GITHUB_WEB_URL.to_string()))?;
+        let repo = RepoPath::parse(&repo).map_err(|error| error.to_string())?;
         let token = env::var(ENV_DATA_TOKEN)
             .or_else(|_| env::var(GITHUB_ENV_APP_TOKEN))
             .map_err(|_| {
@@ -35,7 +34,11 @@ impl IdentityStore {
             })?;
 
         Ok(Self::new(
-            GitRemote::new(format!("{base}/{repo}.git"), GIT_BASIC_AUTH_USER, &token),
+            GitRemote::new(
+                format!("{base}/{}.git", repo.as_str()),
+                GIT_BASIC_AUTH_USER,
+                &token,
+            ),
             branch,
         ))
     }

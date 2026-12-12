@@ -147,10 +147,3 @@ pub(crate) const NO_NEUTRALIZATION_MESSAGE: &str =
 pub(crate) const NEUTRALIZATION_MESSAGE: &str =
     "Non-compliant issue references were neutralized to prevent incorrect auto-close.";
 pub(crate) const RESTORE_AUTO_CLOSE_HELP: &str = "\nHow to restore standard auto-close:\n- Fix issue required fields/title contract if applicable.\n- Remove or adjust `Reopen #...` for issues that should close now.\n- Remove `rejected` from closure lines in the PR body.";
-
-/// Safety margin applied to the incremental `since` boundary, to absorb clock skew between
-/// this machine and the forge and delays before an update becomes visible in listings.
-pub(crate) const SINCE_OVERLAP_MINUTES: i64 = 10;
-/// How many times a collection is recomputed when another writer updated the data branch.
-pub(crate) const MAX_PUBLISH_ATTEMPTS: u32 = 5;
-pub(crate) const SCAN_COMMIT_MESSAGE: &str = "chore(automation): update scan data";

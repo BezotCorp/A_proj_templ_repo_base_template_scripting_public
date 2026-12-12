@@ -1,0 +1,21 @@
+mod auto_add_closes;
+mod automation_context;
+mod body_contract;
+mod closure_neutralizer;
+mod command;
+mod command_context;
+mod directive_conflict_guard;
+mod identity_link;
+mod issue_reopen_on_dev;
+mod repo_scanner;
+
+pub(crate) use crate::automation::auto_add_closes::AutoAddCloses;
+pub(crate) use crate::automation::automation_context::AutomationContext;
+pub(crate) use crate::automation::body_contract::BodyContract;
+pub(crate) use crate::automation::closure_neutralizer::ClosureNeutralizer;
+pub(crate) use crate::automation::command::Command;
+pub(crate) use crate::automation::command_context::CommandContext;
+pub(crate) use crate::automation::directive_conflict_guard::DirectiveConflictGuard;
+pub(crate) use crate::automation::identity_link::IdentityLink;
+pub(crate) use crate::automation::issue_reopen_on_dev::IssueReopenOnDev;
+pub(crate) use crate::automation::repo_scanner::RepoScanner;

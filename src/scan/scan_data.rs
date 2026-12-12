@@ -5,14 +5,15 @@ use ron::ser::{PrettyConfig, to_string_pretty};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::commit_record::CommitRecord;
-use crate::constants::{PATH_COMMITS, PATH_ISSUES, PATH_LATEST, PATH_PRS};
-use crate::issue_record::IssueRecord;
-use crate::latest_index::{LatestIndex, SCAN_SCHEMA_VERSION};
-use crate::pull_request_record::PullRequestRecord;
+use crate::constants::{
+    PATH_COMMITS, PATH_ISSUES, PATH_LATEST, PATH_PRS, SCAN_PATHS, SCAN_SCHEMA_VERSION,
+};
+use crate::records::CommitRecord;
+use crate::records::IssueRecord;
+use crate::records::PullRequestRecord;
+use crate::scan::BranchHead;
+use crate::scan::LatestIndex;
 use crate::storage::Snapshot;
-
-pub(crate) const SCAN_PATHS: [&str; 4] = [PATH_ISSUES, PATH_PRS, PATH_COMMITS, PATH_LATEST];
 
 /// The consolidated data of one repository: what the RON files on `automation-branch` hold.
 ///
@@ -26,12 +27,25 @@ pub(crate) struct ScanData {
 }
 
 impl ScanData {
+    /// Fails when the recorded branch tip is not part of the commits (or the other way
+    /// round): such data would misrepresent the collected history.
     pub(crate) fn new(
         mut issues: Vec<IssueRecord>,
         mut pull_requests: Vec<PullRequestRecord>,
         mut commits: Vec<CommitRecord>,
+        head: BranchHead,
         synced_at: &str,
-    ) -> Self {
+    ) -> Result<Self, String> {
+        match head.tip() {
+            Some(tip) if !commits.iter().any(|commit| commit.sha() == tip) => {
+                return Err(format!("The branch tip {tip} is missing from the commits."));
+            }
+            None if !commits.is_empty() => {
+                return Err("Commits were collected for a branch without tip.".to_string());
+            }
+            _ => {}
+        }
+
         issues.sort_by_key(|issue| issue.metadata().number());
         pull_requests.sort_by_key(|pr| pr.metadata().number());
         commits.sort_by(|a, b| {
@@ -40,13 +54,13 @@ impl ScanData {
                 .then_with(|| a.sha().cmp(b.sha()))
         });
 
-        let latest = LatestIndex::new(synced_at, &issues, &pull_requests, &commits);
-        Self {
+        let latest = LatestIndex::new(synced_at, &head, &issues, &pull_requests, &commits);
+        Ok(Self {
             issues,
             pull_requests,
             commits,
             latest,
-        }
+        })
     }
 
     /// Read the data from one snapshot.
@@ -73,8 +87,9 @@ impl ScanData {
             Self::parse(issues, PATH_ISSUES)?,
             Self::parse(prs, PATH_PRS)?,
             Self::parse(commits, PATH_COMMITS)?,
+            latest.head().clone(),
             latest.synced_at(),
-        );
+        )?;
 
         if data.latest != latest {
             return Err(format!(
@@ -107,26 +122,45 @@ impl ScanData {
         ]))
     }
 
-    /// Whether both hold the same issues, pull requests and commits (sync time aside).
-    pub(crate) fn same_content(&self, other: &Self) -> bool {
-        self.issues == other.issues
-            && self.pull_requests == other.pull_requests
-            && self.commits == other.commits
+    /// Hand over the records and the sync time, without copying them.
+    pub(crate) fn into_parts(
+        self,
+    ) -> (
+        Vec<IssueRecord>,
+        Vec<PullRequestRecord>,
+        Vec<CommitRecord>,
+        String,
+    ) {
+        (
+            self.issues,
+            self.pull_requests,
+            self.commits,
+            self.latest.synced_at().to_string(),
+        )
     }
 
-    /// Keep the sync time of `existing` when nothing changed, so that an unchanged
-    /// collection produces byte-identical files and therefore no commit.
-    pub(crate) fn keep_sync_time_if_unchanged(self, existing: &Self) -> Self {
-        if !self.same_content(existing) {
-            return self;
+    /// Keep the sync time of `existing` when both hold the same data, so that an unchanged
+    /// rebuild produces byte-identical files and therefore no commit.
+    pub(crate) fn keep_sync_time_if_unchanged(self, existing: &Self) -> Result<Self, String> {
+        let same = self.issues == existing.issues
+            && self.pull_requests == existing.pull_requests
+            && self.commits == existing.commits
+            && self.latest.head() == existing.latest.head();
+        if !same {
+            return Ok(self);
         }
 
         Self::new(
             self.issues,
             self.pull_requests,
             self.commits,
+            existing.latest.head().clone(),
             existing.synced_at(),
         )
+    }
+
+    pub(crate) fn head(&self) -> &BranchHead {
+        self.latest.head()
     }
 
     pub(crate) fn synced_at(&self) -> &str {

@@ -1,12 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::ops::ControlFlow;
 
-use crate::defaults::SINCE_OVERLAP_MINUTES;
-use crate::forge::{Forge, PullScope, RawCommit, RawPullRequest};
+use crate::constants::SINCE_OVERLAP_MINUTES;
+use crate::forges::{
+    Forge, ForgeError, PullScope, RawCommit, RawIssue, RawItemMeta, RawPullCommits, RawPullRequest,
+};
 use crate::format::Timestamp;
-use crate::pull_request_record::PullRequestRecord;
-use crate::scan::raw_collection::{CollectedCommits, CollectedPull, RawCollection};
-use crate::scan::scan_data::ScanData;
+use crate::scan::CollectedCommits;
+use crate::scan::CollectedPull;
+use crate::scan::{RawCollection, ScanData};
 
 /// Fetches from the forge what is needed to bring `previous` up to date
 /// (or everything, when there is no previous data).
@@ -25,34 +27,43 @@ impl<'a> Collector<'a> {
         previous: Option<&ScanData>,
         branch: &str,
     ) -> Result<RawCollection, String> {
+        let tip = self
+            .forge
+            .branch_tip(self.repo, branch)
+            .map_err(|error| format!("Failed to read branch {branch}: {error}"))?;
+
         let since = previous
             .map(|data| Timestamp::minus_minutes(data.synced_at(), SINCE_OVERLAP_MINUTES))
             .transpose()?;
-
         let changed = self
             .forge
             .changed_items(self.repo, since.as_deref())
             .map_err(|error| format!("Failed to fetch issues: {error}"))?;
-        let changed_pulls = changed
+
+        let (changed_pulls, changed_issues): (Vec<_>, Vec<_>) =
+            changed.into_iter().partition(RawIssue::is_pull_request);
+        let changed_pulls = changed_pulls
             .iter()
-            .filter(|item| item.is_pull_request)
-            .map(|item| item.meta.number)
+            .map(|item| item.meta().number())
             .collect::<BTreeSet<_>>();
-        let issues = changed
+        let issues = changed_issues
             .into_iter()
-            .filter(|item| !item.is_pull_request)
-            .map(|item| item.meta)
-            .collect();
+            .map(RawIssue::into_meta)
+            .collect::<Vec<RawItemMeta>>();
 
         let pull_requests = self.collect_pull_requests(previous, &changed_pulls)?;
-        let (commits, tip) = self.collect_commits(previous, branch)?;
+        let commits = match &tip {
+            Some(tip) => self.collect_commits(previous, branch, tip)?,
+            None => Vec::new(),
+        };
 
-        Ok(RawCollection {
+        Ok(RawCollection::new(
+            branch,
             issues,
             pull_requests,
             commits,
             tip,
-        })
+        ))
     }
 
     fn collect_pull_requests(
@@ -70,7 +81,7 @@ impl<'a> Collector<'a> {
                     let mut pulls = self.list_pull_requests(PullScope::Open)?;
                     let open = pulls
                         .iter()
-                        .map(|pull| pull.meta.number)
+                        .map(|pull| pull.meta().number())
                         .collect::<BTreeSet<_>>();
 
                     let stale = changed
@@ -91,36 +102,24 @@ impl<'a> Collector<'a> {
         pulls
             .into_iter()
             .map(|raw| {
+                let number = raw.meta().number();
                 let reusable = previous
-                    .and_then(|data| data.pull_request(raw.meta.number))
-                    .is_some_and(|stored| Self::commits_still_valid(stored, &raw));
+                    .and_then(|data| data.pull_request(number))
+                    .is_some_and(|stored| stored.commits_reusable_for(&raw));
                 let commits = if reusable {
                     CollectedCommits::Reuse
                 } else {
-                    match self
-                        .forge
-                        .pull_request_commits(self.repo, raw.meta.number)
-                        .map_err(|error| {
-                            format!(
-                                "Failed to fetch commits of pull request #{}: {error}",
-                                raw.meta.number
-                            )
-                        })? {
-                        Some(commits) => CollectedCommits::Fetched(commits),
-                        None => CollectedCommits::Unavailable,
-                    }
+                    CollectedCommits::Fetched(self.pull_commits(number)?)
                 };
-                Ok(CollectedPull { raw, commits })
+                Ok(CollectedPull::new(raw, commits))
             })
             .collect()
     }
 
-    /// Stored commits of a pull request stay valid while its head and base are unchanged.
-    /// A pull request whose commits were unavailable is asked again.
-    fn commits_still_valid(stored: &PullRequestRecord, current: &RawPullRequest) -> bool {
-        stored.commits_available()
-            && stored.head_sha() == current.head_sha
-            && stored.base_branch() == current.base_branch
+    fn pull_commits(&self, number: u64) -> Result<RawPullCommits, String> {
+        self.forge
+            .pull_request_commits(self.repo, number)
+            .map_err(|error| format!("Failed to fetch commits of pull request #{number}: {error}"))
     }
 
     fn list_pull_requests(&self, scope: PullScope) -> Result<Vec<RawPullRequest>, String> {
@@ -129,7 +128,7 @@ impl<'a> Collector<'a> {
             .map_err(|error| format!("Failed to fetch pull requests: {error}"))
     }
 
-    /// Walk the branch history, newest first, until every parent of every collected
+    /// Walk the history from `tip`, newest first, until every parent of every collected
     /// commit is either collected or already stored. A stored commit has all its
     /// ancestors stored (commits are immutable), so the walk then provably saw all
     /// missing commits, whatever order the forge lists them in.
@@ -137,7 +136,8 @@ impl<'a> Collector<'a> {
         &self,
         previous: Option<&ScanData>,
         branch: &str,
-    ) -> Result<(Vec<RawCommit>, Option<String>), String> {
+        tip: &str,
+    ) -> Result<Vec<RawCommit>, String> {
         let known = previous
             .map(|data| {
                 data.commits()
@@ -147,25 +147,31 @@ impl<'a> Collector<'a> {
             })
             .unwrap_or_default();
 
-        let mut tip: Option<String> = None;
+        let mut first = true;
         let mut collected: BTreeMap<String, RawCommit> = BTreeMap::new();
         let mut frontier: BTreeSet<String> = BTreeSet::new();
 
         self.forge
-            .walk_commits(self.repo, branch, &mut |page| {
+            .walk_commits(self.repo, tip, &mut |page| {
                 for commit in page {
-                    tip.get_or_insert_with(|| commit.sha.clone());
-                    if known.contains(commit.sha.as_str()) || collected.contains_key(&commit.sha) {
+                    // The listing starts at the commit it was asked to start from.
+                    if std::mem::take(&mut first) && commit.sha() != tip {
+                        return Err(ForgeError::malformed(format!(
+                            "the history of {tip} starts with {}",
+                            commit.sha()
+                        )));
+                    }
+                    if known.contains(commit.sha()) || collected.contains_key(commit.sha()) {
                         continue;
                     }
 
-                    frontier.remove(&commit.sha);
-                    for parent in &commit.parents {
+                    frontier.remove(commit.sha());
+                    for parent in commit.parents() {
                         if !known.contains(parent.as_str()) && !collected.contains_key(parent) {
                             frontier.insert(parent.clone());
                         }
                     }
-                    collected.insert(commit.sha.clone(), commit);
+                    collected.insert(commit.sha().to_string(), commit);
                 }
 
                 Ok(if frontier.is_empty() {
@@ -183,6 +189,6 @@ impl<'a> Collector<'a> {
             ));
         }
 
-        Ok((collected.into_values().collect(), tip))
+        Ok(collected.into_values().collect())
     }
 }

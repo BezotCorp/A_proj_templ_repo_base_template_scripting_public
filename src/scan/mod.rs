@@ -1,10 +1,23 @@
+mod branch_head;
+mod collected_commits;
+mod collected_pull;
 mod collector;
+mod consolidation_report;
 mod consolidator;
+mod latest_entry;
+mod latest_index;
 mod raw_collection;
 mod scan_data;
 mod scan_loader;
 
-pub(crate) use collector::Collector;
-pub(crate) use consolidator::consolidate;
-pub(crate) use scan_data::{SCAN_PATHS, ScanData};
-pub(crate) use scan_loader::ScanLoader;
+pub(crate) use crate::scan::branch_head::BranchHead;
+pub(crate) use crate::scan::collected_commits::CollectedCommits;
+pub(crate) use crate::scan::collected_pull::CollectedPull;
+pub(crate) use crate::scan::collector::Collector;
+pub(crate) use crate::scan::consolidation_report::ConsolidationReport;
+pub(crate) use crate::scan::consolidator::Consolidator;
+pub(crate) use crate::scan::latest_entry::LatestEntry;
+pub(crate) use crate::scan::latest_index::LatestIndex;
+pub(crate) use crate::scan::raw_collection::RawCollection;
+pub(crate) use crate::scan::scan_data::ScanData;
+pub(crate) use crate::scan::scan_loader::ScanLoader;

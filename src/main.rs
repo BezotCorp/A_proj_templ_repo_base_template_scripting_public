@@ -1,46 +1,25 @@
 //! CLI binary providing automation primitives for GitHub Actions workflows.
 //! Called from GitHub Actions workflows via `cargo run -- automation <subcommand>`.
 
-mod auto_add_closes;
-mod automation_cli;
-mod automation_context;
-mod automation_keywords;
-mod body_contract;
+mod automation;
 mod cli;
-mod closure_neutralizer;
-mod command;
 mod commands;
-mod commit_record;
-mod common_context;
 mod constants;
-mod decision_origin;
 mod defaults;
-mod directive_conflict;
-mod directive_conflict_guard;
-mod directive_decision;
-mod directive_report;
-mod directive_resolution;
-mod directive_scan;
-mod forge;
+mod directives;
+mod forges;
 mod format;
+mod github_actions;
 mod identity;
-mod identity_link;
-mod issue_pr_metadata;
-mod issue_record;
-mod issue_reopen_on_dev;
-mod latest_entry;
-mod latest_index;
-mod neutralization_plan;
-mod pull_request_record;
+mod records;
 mod regex;
-mod repo_scanner;
 mod scan;
 mod storage;
 
 use std::{env, process};
 
-use crate::automation_cli::AutomationCli;
-use crate::commands::CommandArgs;
+use crate::cli::AutomationCli;
+use crate::cli::CommandArgs;
 use crate::constants::{FLAG_HELP, FLAG_HELP_SHORT};
 use crate::defaults::{AUTOMATION, HELP};
 

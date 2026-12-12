@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::identity::external_account::ExternalUserId;
-use crate::identity::internal_user_id::InternalUserId;
+use crate::identity::{ExternalUserId, InternalUserId};
 
 /// Mapping of the external accounts met during a collection (all from one provider)
 /// to their internal identifiers, as published in the central registry.

@@ -7,22 +7,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use std::{env, fs};
 
 use crate::constants::{
-    GIT_AUTHOR_EMAIL, GIT_AUTHOR_NAME, GIT_COMMAND, GIT_FILE_MODE, GIT_REMOTE_NAME,
+    GIT_ALLOWED_PROTOCOLS, GIT_AUTHOR_EMAIL, GIT_AUTHOR_NAME, GIT_COMMAND, GIT_FILE_MODE,
+    GIT_REMOTE_NAME, GIT_SCRUBBED_ENV,
 };
-use crate::storage::git_remote::GitRemote;
-use crate::storage::snapshot::Snapshot;
+use crate::storage::{GitRemote, PublishOutcome, Snapshot};
 
 static STORE_COUNTER: AtomicU64 = AtomicU64::new(0);
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum PublishOutcome {
-    /// A new commit was pushed; carries its revision.
-    Published(String),
-    /// The files are identical to the base revision: nothing was committed.
-    Unchanged,
-    /// The branch moved since `base` was read: nothing was pushed.
-    Conflict,
-}
 
 /// Access to one branch of a remote repository through a private, temporary bare
 /// repository. The user's working tree, index, branches and refs are never touched.
@@ -41,7 +31,7 @@ impl GitStore {
             std::process::id(),
             STORE_COUNTER.fetch_add(1, Ordering::Relaxed)
         ));
-        fs::create_dir(&git_dir).map_err(|error| {
+        Self::create_private_dir(&git_dir).map_err(|error| {
             format!(
                 "Failed to create temporary store {}: {error}",
                 git_dir.display()
@@ -63,6 +53,7 @@ impl GitStore {
     /// A missing branch yields a snapshot without revision; a missing file yields no entry.
     /// Any Git failure is an error.
     pub(crate) fn snapshot(&self, branch: &str, paths: &[&str]) -> Result<Snapshot, String> {
+        Self::check_branch(branch)?;
         let Some(revision) = self.fetch_branch(branch)? else {
             return Ok(Snapshot::new(None, BTreeMap::new()));
         };
@@ -93,6 +84,7 @@ impl GitStore {
         files: &BTreeMap<String, String>,
         message: &str,
     ) -> Result<PublishOutcome, String> {
+        Self::check_branch(branch)?;
         // The base commit must exist locally to be used as a parent. Fetching also tells
         // right away whether the branch moved since `base` was read.
         if self.fetch_branch(branch)?.as_deref() != base {
@@ -172,6 +164,34 @@ impl GitStore {
         ))
     }
 
+    /// A branch name goes into refspecs: refuse anything Git itself would not accept as a
+    /// plain branch name, and anything that could be read as an option.
+    fn check_branch(branch: &str) -> Result<(), String> {
+        let valid = !branch.is_empty()
+            && !branch.starts_with(['-', '/'])
+            && !branch.ends_with(['/', '.'])
+            && !branch.contains("..")
+            && !branch.contains("//")
+            && !branch.contains("@{")
+            && branch
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/'));
+
+        if valid {
+            Ok(())
+        } else {
+            Err(format!("Invalid branch name '{branch}'."))
+        }
+    }
+
+    /// Only the current user may enter the store: it holds fetched data and the index.
+    fn create_private_dir(path: &Path) -> std::io::Result<()> {
+        let mut builder = fs::DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        builder.create(path)
+    }
+
     fn fetch_branch(&self, branch: &str) -> Result<Option<String>, String> {
         if self.remote_tip(branch)?.is_none() {
             return Ok(None);
@@ -240,15 +260,24 @@ impl GitStore {
         envs: &[(&str, String)],
         stdin: Option<&[u8]>,
     ) -> Result<Output, String> {
+        // The URL-scoped header can only reach the remote it was meant for, and redirects
+        // are not followed, so the credentials never leave that host.
+        let header_key = format!("http.{}.extraHeader", self.remote.url());
         let mut command = Command::new(GIT_COMMAND);
+        for variable in GIT_SCRUBBED_ENV {
+            command.env_remove(variable);
+        }
         command
             .arg("--git-dir")
             .arg(&self.git_dir)
             .args(args)
             .env("GIT_TERMINAL_PROMPT", "0")
-            .env("GIT_CONFIG_COUNT", "1")
-            .env("GIT_CONFIG_KEY_0", "http.extraHeader")
+            .env("GIT_ALLOW_PROTOCOL", GIT_ALLOWED_PROTOCOLS)
+            .env("GIT_CONFIG_COUNT", "2")
+            .env("GIT_CONFIG_KEY_0", header_key)
             .env("GIT_CONFIG_VALUE_0", self.remote.authorization_header())
+            .env("GIT_CONFIG_KEY_1", "http.followRedirects")
+            .env("GIT_CONFIG_VALUE_1", "false")
             .stdin(if stdin.is_some() {
                 Stdio::piped()
             } else {
@@ -282,10 +311,6 @@ impl GitStore {
 
 impl Drop for GitStore {
     fn drop(&mut self) {
-        remove_quietly(&self.git_dir);
+        let _ = fs::remove_dir_all(&self.git_dir);
     }
-}
-
-fn remove_quietly(path: &Path) {
-    let _ = fs::remove_dir_all(path);
 }

@@ -30,7 +30,7 @@ Example (`gitea.ron`):
 
 - An internal identifier is unique and **never reused**: it comes from the monotonic `next_id` counter, and nothing in this system deletes identities. No retention period or removal policy exists yet; none is implemented.
 - One internal identity may be linked to several external accounts, possibly on several forges.
-- GitHub ids are GitHub's; Gitea ids are only meaningful **per instance**, hence the per-instance sections (keyed by normalized instance URL).
+- `github.ron` only holds github.com accounts; other GitHub installations are refused because their ids would collide. Gitea ids are only meaningful **per instance**, hence the per-instance sections, keyed by the normalized instance URL (lowercase scheme and host, no default port, no trailing slash, https or loopback http only); a non-normalized key makes the registry invalid.
 - Handles are not durable identifiers and are never stored. No name, first name, e-mail address or handle is written in the registry.
 - There is one registry, not one per project.
 
@@ -94,6 +94,6 @@ Two accounts are **never** assumed to be the same person from their name, handle
      --forge gitea --forge-url https://gitea.example.com --strict-identities
    ```
 
-   In strict mode no identity is ever created: if any account met is not yet in the registry, the run **fails and lists the unmapped accounts**, so historical contributors can't silently receive new identities. Fix with step 1 and run again.
+   Strict mode **always rebuilds everything from the forge**, even if data was already collected, because an incremental run would only meet the contributors of recent changes and could miss historical ones. No identity is ever created: if any account met is not yet in the registry, the run **fails and lists the unmapped accounts**, so historical contributors can't silently receive new identities. Fix with step 1 and run again.
 
 3. Once the strict collection succeeds, the migration is consistent; later collections may run in normal mode (new contributors then get new identities as usual).

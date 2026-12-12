@@ -72,7 +72,7 @@ Each automation concern is isolated in its own command file under [src/commands]
 
 The `scan` command is built from separate layers (all under [src](../src)):
 
-- `forge/`: the `Forge` trait, forge-neutral models (`RawIssue`, `RawPullRequest`, `RawCommit`), the shared HTTP transport (retries, rate limits, `Link` pagination), and one implementation per forge (`github.rs`, `gitea.rs`) holding every API difference
+- `forges/`: the `Forge` trait, forge-neutral models (`RawIssue`, `RawPullRequest`, `RawCommit`), the shared HTTP transport (retries, rate limits, `Link` pagination), and one implementation per forge (`github.rs`, `gitea.rs`) holding every API difference
 - `identity/`: internal identifiers, external accounts, the registry model, its persistence in the central repository, and the resolver (discovery, strict mode, administrative links)
 - `storage/`: `GitStore`, consistent snapshot reads and isolated, fast-forward-only publication through a temporary bare repository
 - `scan/`: incremental `Collector`, `consolidate` (merge and history reconciliation), `ScanData` (the RON files) and `ScanLoader` (how other commands read them)

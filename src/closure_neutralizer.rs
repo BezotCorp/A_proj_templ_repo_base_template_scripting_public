@@ -86,7 +86,13 @@ impl ClosureNeutralizer<'_> {
             }
 
             let plan = build_plan(item.metadata.number, item, |number| cache.issue(number))?;
-            apply_plan(&self.context.github, &repo, item.metadata.number, item, &plan)?;
+            apply_plan(
+                &self.context.github,
+                &repo,
+                item.metadata.number,
+                item,
+                &plan,
+            )?;
             evaluated += 1;
         }
 
@@ -144,7 +150,8 @@ fn build_plan<'a>(
         };
 
         if issue
-            .metadata.labels
+            .metadata
+            .labels
             .iter()
             .any(|label| label == defaults::REQUIRED_MISSING_LABEL)
         {

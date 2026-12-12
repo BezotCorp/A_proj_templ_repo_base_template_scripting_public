@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=$(git rev-parse --show-toplevel) || {
+  printf 'Erreur : impossible de trouver la racine du dépôt Git.\n' >&2
+  exit 1
+}
+
+cd "$root"
+
+if command -v standardizer >/dev/null 2>&1; then
+  if ! cargo install standardizer --locked; then
+    printf 'Attention : mise à jour impossible, utilisation de la version installée.\n' >&2
+  fi
+else
+  cargo install standardizer --locked
+fi
+
+if ! command -v standardizer >/dev/null 2>&1; then
+  printf 'Erreur : standardizer est introuvable dans PATH.\n' >&2
+  exit 1
+fi
+
+standardizer fix

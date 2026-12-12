@@ -53,7 +53,12 @@ impl Command for IssueReopenOnDev<'_> {
                 reopened += 1;
             }
 
-            if issue.metadata.labels.iter().any(|existing| existing == &label) {
+            if issue
+                .metadata
+                .labels
+                .iter()
+                .any(|existing| existing == &label)
+            {
                 self.context
                     .github
                     .remove_issue_label(&repo, issue_number, &label)?;

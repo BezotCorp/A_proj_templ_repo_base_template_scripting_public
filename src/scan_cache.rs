@@ -27,11 +27,15 @@ impl ScanCache {
     }
 
     pub(crate) fn issue(&self, number: u64) -> Option<&IssueRecord> {
-        self.issues.iter().find(|issue| issue.metadata.number == number)
+        self.issues
+            .iter()
+            .find(|issue| issue.metadata.number == number)
     }
 
     pub(crate) fn pull_request(&self, number: u64) -> Option<&PullRequestRecord> {
-        self.pull_requests.iter().find(|pr| pr.metadata.number == number)
+        self.pull_requests
+            .iter()
+            .find(|pr| pr.metadata.number == number)
     }
 }
 

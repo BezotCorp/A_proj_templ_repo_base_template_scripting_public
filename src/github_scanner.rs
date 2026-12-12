@@ -176,7 +176,8 @@ impl GithubScanner {
             let Some(mut pull_request) = parse_pull_request(value) else {
                 continue;
             };
-            pull_request.commits = self.fetch_pull_request_commits(repo, pull_request.metadata.number)?;
+            pull_request.commits =
+                self.fetch_pull_request_commits(repo, pull_request.metadata.number)?;
             pull_requests.push(pull_request);
         }
 

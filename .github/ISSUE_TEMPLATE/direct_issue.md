@@ -1,12 +1,16 @@
 ---
+
 name: Direct issue
 about: Track work raised outside PR review flow
 title: 'type(scope): short summary'
+
 # Type convention: fix | refactor | chore | doc/docs | test/tests | feature/feat
+
 labels: []
+
 # Labels: choose from `.github/labels.json`
-assignees: []
----
+
+## assignees: []
 
 ## Context
 

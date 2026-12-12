@@ -375,7 +375,8 @@ fn resolve_from_issue_state(issue: Option<&IssueRecord>) -> Option<DirectiveDeci
     }
 
     if issue
-        .metadata.labels
+        .metadata
+        .labels
         .iter()
         .any(|label| label == defaults::DONE_IN_DEV_LABEL)
     {

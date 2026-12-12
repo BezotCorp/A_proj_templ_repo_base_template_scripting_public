@@ -68,11 +68,26 @@ Each automation concern is isolated in its own command file under [src/commands]
 - directive conflict handling
 - closure neutralization
 
+### Data collection layers
+
+The `scan` command is built from separate layers (all under [src](../src)):
+
+- `forge/`: the `Forge` trait, forge-neutral models (`RawIssue`, `RawPullRequest`, `RawCommit`), the shared HTTP transport (retries, rate limits, `Link` pagination), and one implementation per forge (`github.rs`, `gitea.rs`) holding every API difference
+- `identity/`: internal identifiers, external accounts, the registry model, its persistence in the central repository, and the resolver (discovery, strict mode, administrative links)
+- `storage/`: `GitStore`, consistent snapshot reads and isolated, fast-forward-only publication through a temporary bare repository
+- `scan/`: incremental `Collector`, `consolidate` (merge and history reconciliation), `ScanData` (the RON files) and `ScanLoader` (how other commands read them)
+- persisted models (`issue_record.rs`, `pull_request_record.rs`, `commit_record.rs`, `latest_index.rs`) use internal identifiers only
+- `repo_scanner.rs` and `identity_link.rs` are the thin commands orchestrating those layers
+
+See [data_collection.md](data_collection.md) and [identity_registry.md](identity_registry.md).
+
 ## Boundary Rules
 
 - Workflow YAML should prefer native workflow configuration and `cargo run -- automation ...`
 - Business logic should live in dedicated Rust command modules
 - Generic GitHub process handling should stay in `github_cli.rs`
-- Generic Git process handling should stay in `git_cli.rs`
+- Generic Git process handling should stay in `git_cli.rs` (working tree commands) and `storage/` (data branch reads and publication, never through the user's working tree)
+- Business modules never call a forge API directly for collection: they go through the `Forge` trait
+- Contributors are referenced by internal identifier only; external accounts exist only in the central identity registry
 - Template docs belong under `repository_elements/.github/workflows/documentation`
 - Root architecture docs belong under `documentation/`

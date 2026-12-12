@@ -1,0 +1,291 @@
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+use std::{env, fs};
+
+use crate::constants::{
+    GIT_AUTHOR_EMAIL, GIT_AUTHOR_NAME, GIT_COMMAND, GIT_FILE_MODE, GIT_REMOTE_NAME,
+};
+use crate::storage::git_remote::GitRemote;
+use crate::storage::snapshot::Snapshot;
+
+static STORE_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum PublishOutcome {
+    /// A new commit was pushed; carries its revision.
+    Published(String),
+    /// The files are identical to the base revision: nothing was committed.
+    Unchanged,
+    /// The branch moved since `base` was read: nothing was pushed.
+    Conflict,
+}
+
+/// Access to one branch of a remote repository through a private, temporary bare
+/// repository. The user's working tree, index, branches and refs are never touched.
+pub(crate) struct GitStore {
+    git_dir: PathBuf,
+    remote: GitRemote,
+}
+
+impl GitStore {
+    pub(crate) fn open(remote: GitRemote) -> Result<Self, String> {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_nanos());
+        let git_dir = env::temp_dir().join(format!(
+            "automation-store-{}-{nanos}-{}",
+            std::process::id(),
+            STORE_COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir(&git_dir).map_err(|error| {
+            format!(
+                "Failed to create temporary store {}: {error}",
+                git_dir.display()
+            )
+        })?;
+
+        let store = Self { git_dir, remote };
+        store.git(&["init", "--bare", "--quiet"], &[], None)?;
+        store.git(
+            &["remote", "add", GIT_REMOTE_NAME, store.remote.url()],
+            &[],
+            None,
+        )?;
+        Ok(store)
+    }
+
+    /// Fetch `branch` once and read every requested file from that single revision.
+    ///
+    /// A missing branch yields a snapshot without revision; a missing file yields no entry.
+    /// Any Git failure is an error.
+    pub(crate) fn snapshot(&self, branch: &str, paths: &[&str]) -> Result<Snapshot, String> {
+        let Some(revision) = self.fetch_branch(branch)? else {
+            return Ok(Snapshot::new(None, BTreeMap::new()));
+        };
+
+        let mut files = BTreeMap::new();
+        for path in paths {
+            let listing = self.git(&["ls-tree", &revision, "--", path], &[], None)?;
+            if listing.stdout.is_empty() {
+                continue;
+            }
+
+            let object = format!("{revision}:{path}");
+            let blob = self.git(&["cat-file", "blob", &object], &[], None)?;
+            let content = String::from_utf8(blob.stdout)
+                .map_err(|error| format!("{object} is not valid UTF-8: {error}"))?;
+            files.insert((*path).to_string(), content);
+        }
+
+        Ok(Snapshot::new(Some(revision), files))
+    }
+
+    /// Commit `files` on top of `base` (all other files of `base` are preserved) and push
+    /// the result as a fast-forward. Never forces.
+    pub(crate) fn publish(
+        &self,
+        branch: &str,
+        base: Option<&str>,
+        files: &BTreeMap<String, String>,
+        message: &str,
+    ) -> Result<PublishOutcome, String> {
+        // The base commit must exist locally to be used as a parent. Fetching also tells
+        // right away whether the branch moved since `base` was read.
+        if self.fetch_branch(branch)?.as_deref() != base {
+            return Ok(PublishOutcome::Conflict);
+        }
+
+        let index = self.git_dir.join("publish.index");
+        let index_env = [("GIT_INDEX_FILE", index.to_string_lossy().into_owned())];
+        let _ = fs::remove_file(&index);
+
+        if let Some(base) = base {
+            self.git(&["read-tree", base], &index_env, None)?;
+        }
+
+        for (path, content) in files {
+            let blob = self.git(
+                &["hash-object", "-w", "--stdin"],
+                &[],
+                Some(content.as_bytes()),
+            )?;
+            let oid = Self::text(&blob)?;
+            let entry = format!("{GIT_FILE_MODE},{oid},{path}");
+            self.git(
+                &["update-index", "--add", "--cacheinfo", &entry],
+                &index_env,
+                None,
+            )?;
+        }
+
+        let tree = Self::text(&self.git(&["write-tree"], &index_env, None)?)?;
+        let _ = fs::remove_file(&index);
+
+        if let Some(base) = base {
+            let base_tree =
+                Self::text(&self.git(&["rev-parse", &format!("{base}^{{tree}}")], &[], None)?)?;
+            if base_tree == tree {
+                return Ok(PublishOutcome::Unchanged);
+            }
+        }
+
+        let mut commit_args = vec![
+            "-c",
+            "commit.gpgsign=false",
+            "commit-tree",
+            &tree,
+            "-m",
+            message,
+        ];
+        if let Some(base) = base {
+            commit_args.extend(["-p", base]);
+        }
+        let identity = [
+            ("GIT_AUTHOR_NAME", GIT_AUTHOR_NAME.to_string()),
+            ("GIT_AUTHOR_EMAIL", GIT_AUTHOR_EMAIL.to_string()),
+            ("GIT_COMMITTER_NAME", GIT_AUTHOR_NAME.to_string()),
+            ("GIT_COMMITTER_EMAIL", GIT_AUTHOR_EMAIL.to_string()),
+        ];
+        let commit = Self::text(&self.git(&commit_args, &identity, None)?)?;
+
+        let refspec = format!("{commit}:refs/heads/{branch}");
+        let push = self.run(&["push", "--quiet", GIT_REMOTE_NAME, &refspec], &[], None)?;
+        if push.status.success() {
+            return Ok(PublishOutcome::Published(commit));
+        }
+
+        // Distinguish a concurrent update from any other failure: only the former is
+        // recoverable by re-reading the branch.
+        let remote_tip = self.remote_tip(branch)?;
+        if remote_tip.as_deref() != base {
+            return Ok(PublishOutcome::Conflict);
+        }
+
+        Err(format!(
+            "git push to {} failed: {}",
+            self.remote.url(),
+            String::from_utf8_lossy(&push.stderr).trim()
+        ))
+    }
+
+    fn fetch_branch(&self, branch: &str) -> Result<Option<String>, String> {
+        if self.remote_tip(branch)?.is_none() {
+            return Ok(None);
+        }
+
+        let local_ref = format!("refs/remotes/{GIT_REMOTE_NAME}/{branch}");
+        let refspec = format!("+refs/heads/{branch}:{local_ref}");
+        self.git(
+            &[
+                "fetch",
+                "--quiet",
+                "--no-tags",
+                "--depth",
+                "1",
+                GIT_REMOTE_NAME,
+                &refspec,
+            ],
+            &[],
+            None,
+        )?;
+
+        Ok(Some(Self::text(&self.git(
+            &["rev-parse", &local_ref],
+            &[],
+            None,
+        )?)?))
+    }
+
+    fn remote_tip(&self, branch: &str) -> Result<Option<String>, String> {
+        let reference = format!("refs/heads/{branch}");
+        let output = self.git(
+            &["ls-remote", "--heads", GIT_REMOTE_NAME, &reference],
+            &[],
+            None,
+        )?;
+        let listing = Self::text(&output)?;
+
+        Ok(listing
+            .lines()
+            .find_map(|line| line.split_once('\t'))
+            .filter(|(_, name)| *name == reference)
+            .map(|(sha, _)| sha.to_string()))
+    }
+
+    fn git(
+        &self,
+        args: &[&str],
+        envs: &[(&str, String)],
+        stdin: Option<&[u8]>,
+    ) -> Result<Output, String> {
+        let output = self.run(args, envs, stdin)?;
+        if output.status.success() {
+            return Ok(output);
+        }
+
+        Err(format!(
+            "git {} failed: {}",
+            args.first().copied().unwrap_or_default(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        ))
+    }
+
+    fn run(
+        &self,
+        args: &[&str],
+        envs: &[(&str, String)],
+        stdin: Option<&[u8]>,
+    ) -> Result<Output, String> {
+        let mut command = Command::new(GIT_COMMAND);
+        command
+            .arg("--git-dir")
+            .arg(&self.git_dir)
+            .args(args)
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_CONFIG_COUNT", "1")
+            .env("GIT_CONFIG_KEY_0", "http.extraHeader")
+            .env("GIT_CONFIG_VALUE_0", self.remote.authorization_header())
+            .stdin(if stdin.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        for (key, value) in envs {
+            command.env(key, value);
+        }
+
+        let mut child = command
+            .spawn()
+            .map_err(|error| format!("Failed to spawn git {}: {error}", args.join(" ")))?;
+        if let (Some(input), Some(mut pipe)) = (stdin, child.stdin.take()) {
+            pipe.write_all(input)
+                .map_err(|error| format!("Failed to write to git {}: {error}", args.join(" ")))?;
+        }
+
+        child
+            .wait_with_output()
+            .map_err(|error| format!("Failed to run git {}: {error}", args.join(" ")))
+    }
+
+    fn text(output: &Output) -> Result<String, String> {
+        String::from_utf8(output.stdout.clone())
+            .map(|text| text.trim().to_string())
+            .map_err(|error| format!("Git produced non UTF-8 output: {error}"))
+    }
+}
+
+impl Drop for GitStore {
+    fn drop(&mut self) {
+        remove_quietly(&self.git_dir);
+    }
+}
+
+fn remove_quietly(path: &Path) {
+    let _ = fs::remove_dir_all(path);
+}

@@ -1,22 +1,19 @@
 use crate::commands::CommandArgs;
-use crate::constants::{FLAG_GH_WORKTREE, PATH_PRS};
-use crate::defaults::{DEFAULT_WORKTREE, PREFIX_ISSUE_AND_PR};
+use crate::constants::PATH_PRS;
+use crate::defaults::PREFIX_ISSUE_AND_PR;
 use crate::issue_record::IssueRecord;
 use crate::pull_request_record::PullRequestRecord;
-use crate::scan_cache::ScanCache;
+use crate::scan::{ScanData, ScanLoader};
 
 pub(crate) struct AutomationContext {
-    cache: ScanCache,
+    cache: ScanData,
     item_number: u64,
 }
 
 impl AutomationContext {
     pub(crate) fn new(args: &CommandArgs) -> Result<Self, String> {
         let item_number = args.resolve_item_number()?;
-        let worktree = args
-            .extract_flag_value(FLAG_GH_WORKTREE)
-            .unwrap_or_else(|_| DEFAULT_WORKTREE.to_string());
-        let cache = ScanCache::new(&worktree)?;
+        let cache = ScanLoader::load(args)?;
 
         Ok(Self { cache, item_number })
     }

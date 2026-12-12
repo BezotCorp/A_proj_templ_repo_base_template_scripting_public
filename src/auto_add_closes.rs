@@ -1,7 +1,7 @@
 use crate::command::Command;
 use crate::common_context::CommonContext;
 use crate::defaults::{AUTO_ADD_CLOSES_HELP, AUTO_CLOSES_UPDATED_BODY};
-use crate::scan_cache::ScanCache;
+use crate::scan::ScanLoader;
 
 pub(crate) struct AutoAddCloses<'a> {
     context: &'a CommonContext,
@@ -15,11 +15,10 @@ impl<'a> AutoAddCloses<'a> {
 
 impl<'a> Command for AutoAddCloses<'a> {
     fn run(&self) -> Result<(), String> {
-        let worktree = self.context.args().worktree().map_err(|e| e.to_string())?;
         let pr_number = self.context.args().pr_number().map_err(|e| e.to_string())?;
         let repo = self.context.args().repo().map_err(|e| e.to_string())?;
 
-        let scan_cache = ScanCache::new(&worktree)?;
+        let scan_cache = ScanLoader::load(self.context.args())?;
 
         if let Some(pr) = scan_cache.pull_request(pr_number) {
             if !pr.metadata().is_open() {

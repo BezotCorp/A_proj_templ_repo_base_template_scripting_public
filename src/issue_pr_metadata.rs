@@ -1,16 +1,15 @@
-use crate::constants::GITHUB_STATE_OPEN;
-use crate::format::Json;
+use crate::forge::RawItemMeta;
+use crate::identity::{InternalUserId, ResolvedIdentities};
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct IssuePrMetadata {
     number: u64,
     title: String,
-    author: String,
+    author: Option<InternalUserId>,
     labels: Vec<String>,
-    assignees: Vec<String>,
+    assignees: Vec<InternalUserId>,
     created_at: String,
     updated_at: String,
     url: String,
@@ -19,21 +18,26 @@ pub(crate) struct IssuePrMetadata {
 }
 
 impl IssuePrMetadata {
-    pub(crate) fn new(value: &Value) -> Option<Self> {
-        Some(Self {
-            number: value["number"].as_u64()?,
-            title: Json::string(value, "title"),
-            author: value["user"]["login"]
-                .as_str()
-                .unwrap_or_default()
-                .to_string(),
-            labels: Json::object_string_list(value, "labels", "name"),
-            assignees: Json::object_string_list(value, "assignees", "login"),
-            created_at: Json::string(value, "created_at"),
-            updated_at: Json::string(value, "updated_at"),
-            closed_at: value["closed_at"].as_str().map(ToString::to_string),
-            url: Json::string(value, "html_url"),
-            is_open: value["state"].as_str() == Some(GITHUB_STATE_OPEN),
+    pub(crate) fn from_raw(raw: &RawItemMeta, users: &ResolvedIdentities) -> Result<Self, String> {
+        let mut assignees = raw
+            .assignees
+            .iter()
+            .map(|id| users.internal(*id))
+            .collect::<Result<Vec<_>, _>>()?;
+        assignees.sort();
+        assignees.dedup();
+
+        Ok(Self {
+            number: raw.number,
+            title: raw.title.clone(),
+            author: users.internal_opt(raw.author)?,
+            labels: raw.labels.clone(),
+            assignees,
+            created_at: raw.created_at.clone(),
+            updated_at: raw.updated_at.clone(),
+            closed_at: raw.closed_at.clone(),
+            url: raw.url.clone(),
+            is_open: raw.is_open,
         })
     }
 

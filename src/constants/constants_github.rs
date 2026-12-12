@@ -25,8 +25,6 @@ pub(crate) const GITHUB_CLI_USER_AGENT: &str = "repo-base-template-scripting";
 pub(crate) const GITHUB_MISSING_TOKEN: &str =
     "Missing APP_GH_TOKEN or GH_TOKEN environment variable.";
 
-pub(crate) const GITHUB_MISSING_APP_TOKEN: &str = "Missing APP_GH_TOKEN environment variable.";
-
 pub(crate) const GITHUB_SCANNER_USER_AGENT: &str = "github-scanner";
 pub(crate) const GITHUB_RATE_REMAINING_HEADER: &str = "X-RateLimit-Remaining";
 pub(crate) const GITHUB_RETRY_AFTER_HEADER: &str = "Retry-After";

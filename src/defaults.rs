@@ -28,7 +28,6 @@ pub(crate) const DIRECTIVE_CONFLICT_GUARD_EVALUATED: &str =
 pub(crate) const UNABLE_TO_RESOLVE_BASE_HEAD_REFS: &str =
     "Unable to resolve base/head refs for PR #";
 pub(crate) const AUTOMATION_BRANCH: &str = "automation-branch";
-pub(crate) const SCAN_DIR: &str = "scan";
 pub(crate) const GUARD_COMMENT_TITLE: &str = "### Directive Conflict Guard";
 pub(crate) const MULTI_SOURCE_BRANCH_REASON: &str =
     "Closes + Reopen detected across multiple source branches; explicit decision required.";
@@ -53,6 +52,7 @@ pub(crate) const CLOSURE_NEUTRALIZER_SKIP_CHECK: &str = "closure-neutralizer-ski
 pub(crate) const DIRECTIVE_CONFLICT_GUARD: &str = "directive-conflict-guard";
 pub(crate) const REOPEN_ON_DEV: &str = "reopen-on-dev";
 pub(crate) const SCAN: &str = "scan";
+pub(crate) const IDENTITY_LINK: &str = "identity-link";
 pub(crate) const AUTO_ADD_CLOSES: &str = "auto-add-closes";
 pub(crate) const BODY_CONTRACT_HELP: &str = "Usage:\n\
          automation resolve-pr-body-context --pr <number> [--base <branch>] [--head <branch>]\n\
@@ -63,24 +63,48 @@ pub(crate) const CLOSURE_NEUTRALIZER_HELP: &str = "Usage:\n\
          automation closure-neutralizer-reevaluate --issue <number> [--repo <owner/repo>]\n\
          automation closure-neutralizer-skip-check --previous-body <text> --current-body <text>";
 pub(crate) const AUTO_ADD_CLOSES_HELP: &str =
-    "Usage: automation auto-add-closes --pr <number> [--repo <owner/repo>] [--worktree <path>]";
-pub(crate) const REPO_SCANNER_HELP: &str = "Usage: automation scan [--repo <owner/repo>]\n\
+    "Usage: automation auto-add-closes --pr <number> [--repo <owner/repo>]";
+pub(crate) const REPO_SCANNER_HELP: &str = "Usage: automation scan [--repo <owner/repo>] [--forge github|gitea] [--forge-url <url>] [--full] [--strict-identities]\n\
          \n\
-         Fetches all issues, pull requests, and commits from the repository\n\
-         and publishes RON data files to the automation-branch.\n\
+         Collects issues, pull requests and commits and publishes them as RON files\n\
+         on the automation-branch of the repository. The first run collects everything;\n\
+         later runs only fetch what changed since the data already published.\n\
+         \n\
+         Contributors are stored as internal identifiers resolved through the central\n\
+         identity registry (the private automation-data repository).\n\
+         \n\
+         Options:\n\
+           --full                Rebuild everything from the forge instead of updating\n\
+           --strict-identities   Never create identities: fail if an account is unknown\n\
+                                 (use during forge migrations)\n\
+         \n\
+         Forge selection (flag, then environment variable, default github):\n\
+           --forge / AUTOMATION_FORGE         github | gitea\n\
+           --forge-url / AUTOMATION_FORGE_URL instance URL (required for gitea)\n\
          \n\
          Environment variables:\n\
-           APP_GH_TOKEN   GitHub App installation token (required)\n\
-           GH_REPO        Repository in owner/repo format (fallback for --repo)";
-pub(crate) const DIRECTIVE_CONFLICT_GUARD_HELP: &str = "Usage: automation directive-conflict-guard --pr <number> [--repo <owner/repo>] [--worktree <path>]\n\
+           AUTOMATION_FORGE_TOKEN   Token for the forge (or APP_GH_TOKEN / GITEA_TOKEN)\n\
+           GH_REPO                  Repository in owner/repo format (fallback for --repo)\n\
+           AUTOMATION_DATA_TOKEN    Token for the central data repository (or APP_GH_TOKEN)\n\
+           AUTOMATION_DATA_REPO     Central data repository (default BezotCorp/automation-data)\n\
+           AUTOMATION_DATA_BRANCH   Branch of the registry (default main)\n\
+           AUTOMATION_DATA_URL      Base URL hosting it (default https://github.com)";
+pub(crate) const IDENTITY_LINK_HELP: &str = "Usage: automation identity-link --internal-id <id> (--external-id <id> | --login <login>) [--forge github|gitea] [--forge-url <url>]\n\
          \n\
-         Reads scan/*.ron from the local worktree or origin/automation-branch.\n\
+         Declares that an account of the selected forge (and instance) is the existing\n\
+         internal identity <id>. Use it before migrating a project to another forge so that\n\
+         known contributors keep their identity. A login is resolved to its numeric id\n\
+         through the forge API; nothing is ever deduced from names or e-mail addresses.\n\
+         Refuses to relink an account that already belongs to another identity.";
+pub(crate) const DIRECTIVE_CONFLICT_GUARD_HELP: &str = "Usage: automation directive-conflict-guard --pr <number> [--repo <owner/repo>]\n\
+         \n\
+         Reads scan/*.ron from one revision of the repository's automation-branch.\n\
          Detects issues referenced by both Closes/Fixes and Reopen in the PR\n\
          title, body, or PR commit messages. Writes a managed decision block\n\
          into the PR body and fails when conflicts remain unresolved.";
-pub(crate) const ISSUE_REOPEN_ON_DEV_HELP: &str = "Usage: automation reopen-on-dev --pr <number> [--repo <owner/repo>] [--label <label>] [--worktree <path>]\n\
+pub(crate) const ISSUE_REOPEN_ON_DEV_HELP: &str = "Usage: automation reopen-on-dev --pr <number> [--repo <owner/repo>] [--label <label>]\n\
          \n\
-         Reads scan/*.ron from the local worktree or origin/automation-branch.\n\
+         Reads scan/*.ron from one revision of the repository's automation-branch.\n\
          If the PR targets dev, every `reopen #N` reference in the PR title,\n\
          body, or PR commit messages reopens the issue and removes done-in-dev.";
 
@@ -123,3 +147,10 @@ pub(crate) const NO_NEUTRALIZATION_MESSAGE: &str =
 pub(crate) const NEUTRALIZATION_MESSAGE: &str =
     "Non-compliant issue references were neutralized to prevent incorrect auto-close.";
 pub(crate) const RESTORE_AUTO_CLOSE_HELP: &str = "\nHow to restore standard auto-close:\n- Fix issue required fields/title contract if applicable.\n- Remove or adjust `Reopen #...` for issues that should close now.\n- Remove `rejected` from closure lines in the PR body.";
+
+/// Safety margin applied to the incremental `since` boundary, to absorb clock skew between
+/// this machine and the forge and delays before an update becomes visible in listings.
+pub(crate) const SINCE_OVERLAP_MINUTES: i64 = 10;
+/// How many times a collection is recomputed when another writer updated the data branch.
+pub(crate) const MAX_PUBLISH_ATTEMPTS: u32 = 5;
+pub(crate) const SCAN_COMMIT_MESSAGE: &str = "chore(automation): update scan data";

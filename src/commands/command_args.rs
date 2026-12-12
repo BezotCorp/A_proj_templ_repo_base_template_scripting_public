@@ -2,7 +2,7 @@ use std::env;
 
 use crate::cli::CliError;
 use crate::constants::{
-    FLAG_GH_ISSUE, FLAG_GH_PR, FLAG_GH_REPO, FLAG_GH_WORKTREE, FLAG_PR_NUMBER, GITHUB_ENV_GH_REPO,
+    FLAG_GH_ISSUE, FLAG_GH_PR, FLAG_GH_REPO, FLAG_PR_NUMBER, GITHUB_ENV_GH_REPO,
     GITHUB_ENV_REPOSITORY,
 };
 use crate::defaults::{
@@ -50,10 +50,6 @@ impl CommandArgs {
             .or_else(|| env::var(GITHUB_ENV_GH_REPO).ok())
             .or_else(|| env::var(GITHUB_ENV_REPOSITORY).ok())
             .ok_or_else(|| MISSING_REPOSITORY.to_string())
-    }
-
-    pub(crate) fn worktree(&self) -> Result<String, CliError> {
-        self.extract_flag_value(FLAG_GH_WORKTREE)
     }
 
     pub(crate) fn pr_number(&self) -> Result<u64, CliError> {

@@ -14,6 +14,15 @@ In downstream repositories, workflows usually invoke this from the checked-out c
 
 ## Main Families
 
+### Data collection and identities
+
+- `scan`: collects issues, pull requests and commits (incrementally after the first run) and publishes them on `automation-branch`; options `--full`, `--strict-identities`, `--forge`, `--forge-url`
+- `identity-link`: declares that an account of a forge is an existing internal identity (forge migrations)
+
+Documented in [data_collection.md](../data_collection.md) and [identity_registry.md](../identity_registry.md). Primary modules: `src/repo_scanner.rs`, `src/identity_link.rs`.
+
+The subcommands below that read scan data now read it from one revision of the repository's `automation-branch`, selected with `--repo`, `--forge` and `--forge-url`; `--worktree` no longer affects it.
+
 ### Sync
 
 - `sync-branch`

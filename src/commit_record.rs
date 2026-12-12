@@ -1,39 +1,32 @@
+use crate::forge::RawCommit;
+use crate::identity::{InternalUserId, ResolvedIdentities};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct CommitRecord {
     sha: String,
     short_sha: String,
     message: String,
-    author_name: String,
-    author_email: String,
+    /// Account the forge associates with the commit author. `None` when the forge
+    /// cannot associate one: identities are never inferred from Git metadata.
+    author: Option<InternalUserId>,
+    authored_at: String,
     committed_at: String,
     url: String,
+    parents: Vec<String>,
 }
 
 impl CommitRecord {
-    pub(crate) fn new(value: Value) -> Option<Self> {
-        let sha = value["sha"].as_str()?;
-        let commit = &value["commit"];
-
-        Some(Self {
-            sha: sha.to_string(),
-            short_sha: sha.chars().take(7).collect(),
-            message: commit["message"].as_str().unwrap_or_default().to_string(),
-            author_name: commit["author"]["name"]
-                .as_str()
-                .unwrap_or_default()
-                .to_string(),
-            author_email: commit["author"]["email"]
-                .as_str()
-                .unwrap_or_default()
-                .to_string(),
-            committed_at: commit["author"]["date"]
-                .as_str()
-                .unwrap_or_default()
-                .to_string(),
-            url: value["html_url"].as_str().unwrap_or_default().to_string(),
+    pub(crate) fn from_raw(raw: &RawCommit, users: &ResolvedIdentities) -> Result<Self, String> {
+        Ok(Self {
+            sha: raw.sha.clone(),
+            short_sha: raw.sha.chars().take(7).collect(),
+            message: raw.message.clone(),
+            author: users.internal_opt(raw.author)?,
+            authored_at: raw.authored_at.clone(),
+            committed_at: raw.committed_at.clone(),
+            url: raw.url.clone(),
+            parents: raw.parents.clone(),
         })
     }
 
@@ -51,6 +44,10 @@ impl CommitRecord {
 
     pub(crate) fn committed_at(&self) -> &str {
         &self.committed_at
+    }
+
+    pub(crate) fn parents(&self) -> &[String] {
+        &self.parents
     }
 
     pub(crate) fn subject(&self) -> &str {

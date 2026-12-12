@@ -1,9 +1,7 @@
-use crate::constants::{
-    FLAG_GH_CURRENT_BODY, FLAG_GH_PREVIOUS_BODY, FLAG_GH_WORKTREE, GITHUB_OUTPUT_SKIP,
-};
+use crate::constants::{FLAG_GH_CURRENT_BODY, FLAG_GH_PREVIOUS_BODY, GITHUB_OUTPUT_SKIP};
 use crate::defaults::{
     CLOSURE_NEUTRALIZER, CLOSURE_NEUTRALIZER_HELP, CLOSURE_NEUTRALIZER_REEVALUATE,
-    CLOSURE_NEUTRALIZER_SKIP_CHECK, DEFAULT_WORKTREE, PREFIX_ISSUE_AND_PR,
+    CLOSURE_NEUTRALIZER_SKIP_CHECK, PREFIX_ISSUE_AND_PR,
 };
 use crate::neutralization_plan::NeutralizationPlan;
 
@@ -15,7 +13,7 @@ use crate::commands::GithubCli;
 use crate::common_context::CommonContext;
 
 use crate::regex::{CHECKBOX_REGEX, REJECTED_REGEX};
-use crate::scan_cache::ScanCache;
+use crate::scan::ScanLoader;
 
 pub(crate) struct ClosureNeutralizer<'a> {
     context: &'a CommonContext,
@@ -60,12 +58,7 @@ impl ClosureNeutralizer<'_> {
         let repo = self.context.args().resolve_repo()?;
         let issue_number = self.context.args().resolve_issue_number()?;
         let issue_key = format!("{PREFIX_ISSUE_AND_PR}{issue_number}");
-        let worktree = self
-            .context
-            .args()
-            .extract_flag_value(FLAG_GH_WORKTREE)
-            .unwrap_or_else(|_| DEFAULT_WORKTREE.to_string());
-        let cache = ScanCache::new(&worktree)?;
+        let cache = ScanLoader::load(self.context.args())?;
         let mut evaluated = 0usize;
 
         for item in cache.open_pull_requests() {

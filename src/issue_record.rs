@@ -1,17 +1,17 @@
+use crate::forge::RawItemMeta;
+use crate::identity::ResolvedIdentities;
 use crate::issue_pr_metadata::IssuePrMetadata;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct IssueRecord {
-    #[serde(flatten)]
     metadata: IssuePrMetadata,
 }
 
 impl IssueRecord {
-    pub(crate) fn new(value: Value) -> Option<Self> {
-        Some(Self {
-            metadata: IssuePrMetadata::new(&value)?,
+    pub(crate) fn from_raw(raw: &RawItemMeta, users: &ResolvedIdentities) -> Result<Self, String> {
+        Ok(Self {
+            metadata: IssuePrMetadata::from_raw(raw, users)?,
         })
     }
 

@@ -4,7 +4,7 @@ use crate::constants::{FLAG_HELP, FLAG_HELP_SHORT};
 use crate::defaults::{
     AUTO_ADD_CLOSES, AUTOMATION_BRANCH, CLOSURE_NEUTRALIZER, CLOSURE_NEUTRALIZER_REEVALUATE,
     CLOSURE_NEUTRALIZER_SKIP_CHECK, DIRECTIVE_CONFLICT_GUARD, GENERATE_PR_DESCRIPTION,
-    GUARD_PR_BODY_CONTRACT, HELP, REOPEN_ON_DEV, RESOLVE_PR_BODY_CONTEXT, SCAN,
+    GUARD_PR_BODY_CONTRACT, HELP, IDENTITY_LINK, REOPEN_ON_DEV, RESOLVE_PR_BODY_CONTEXT, SCAN,
 };
 use crate::{command::Command, commands::CommandArgs, common_context::CommonContext};
 
@@ -60,6 +60,7 @@ impl AutomationCli {
         use crate::body_contract::BodyContract;
         use crate::closure_neutralizer::ClosureNeutralizer;
         use crate::directive_conflict_guard::DirectiveConflictGuard;
+        use crate::identity_link::IdentityLink;
         use crate::issue_reopen_on_dev::IssueReopenOnDev;
         use crate::repo_scanner::RepoScanner;
 
@@ -74,6 +75,7 @@ impl AutomationCli {
             REOPEN_ON_DEV => Some(Box::new(IssueReopenOnDev::new(context))),
             SCAN => Some(Box::new(RepoScanner::new(context))),
             AUTO_ADD_CLOSES => Some(Box::new(AutoAddCloses::new(context))),
+            IDENTITY_LINK => Some(Box::new(IdentityLink::new(context))),
             _ => None,
         }
     }
@@ -92,7 +94,10 @@ impl AutomationCli {
         println!("  {GUARD_PR_BODY_CONTRACT}    Fail if the PR body is out of sync");
         println!("  {REOPEN_ON_DEV}    Reopen issues referenced by a PR targeting dev");
         println!("  {RESOLVE_PR_BODY_CONTEXT}    Resolve body sync context for GitHub Actions");
-        println!("  {SCAN}    Fetch repo data and publish RON files to {AUTOMATION_BRANCH}");
+        println!("  {IDENTITY_LINK}    Link a forge account to an existing internal identity");
+        println!(
+            "  {SCAN}    Collect repo data incrementally and publish RON files to {AUTOMATION_BRANCH}"
+        );
         println!();
         println!("Run 'automation <subcommand> --help' for subcommand-specific usage.");
     }

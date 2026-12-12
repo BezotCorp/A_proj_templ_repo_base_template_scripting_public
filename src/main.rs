@@ -21,20 +21,21 @@ mod directive_decision;
 mod directive_report;
 mod directive_resolution;
 mod directive_scan;
+mod forge;
 mod format;
-mod github_scanner;
+mod identity;
+mod identity_link;
 mod issue_pr_metadata;
 mod issue_record;
 mod issue_reopen_on_dev;
 mod latest_entry;
 mod latest_index;
-mod manager_files;
 mod neutralization_plan;
 mod pull_request_record;
 mod regex;
 mod repo_scanner;
-mod scan_cache;
-mod scanner_error;
+mod scan;
+mod storage;
 
 use std::{env, process};
 

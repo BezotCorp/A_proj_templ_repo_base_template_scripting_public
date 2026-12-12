@@ -1,47 +1,47 @@
 use crate::commit_record::CommitRecord;
 use crate::defaults::DEFAULT_DEVELOPMENT_BRANCH;
-use crate::format::Json;
+use crate::forge::RawPullRequest;
+use crate::identity::ResolvedIdentities;
 use crate::issue_pr_metadata::IssuePrMetadata;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct PullRequestRecord {
     body: String,
-    #[serde(flatten)]
     metadata: IssuePrMetadata,
     base_branch: String,
     head_branch: String,
+    /// Head commit the `commits` list was collected for; a change invalidates that list.
+    head_sha: String,
     merged: bool,
     merged_at: Option<String>,
-    #[serde(default)]
     commits: Vec<CommitRecord>,
+    /// `false` when the forge could not provide the commits (then `commits` is empty
+    /// and does not mean the pull request has none).
+    commits_available: bool,
     targets_dev: bool,
     part_of_refs: Vec<String>,
 }
 
 impl PullRequestRecord {
-    pub(crate) fn new(value: Value) -> Option<Self> {
-        let base_branch = value["base"]["ref"]
-            .as_str()
-            .unwrap_or_default()
-            .to_string();
-
-        let merged_at = value["merged_at"].as_str().map(ToString::to_string);
-
-        Some(Self {
-            metadata: IssuePrMetadata::new(&value)?,
-            body: Json::string(&value, "body"),
-            targets_dev: base_branch == DEFAULT_DEVELOPMENT_BRANCH,
-            base_branch,
-            head_branch: value["head"]["ref"]
-                .as_str()
-                .unwrap_or_default()
-                .to_string(),
-            merged: merged_at.is_some(),
-            merged_at,
-            commits: Vec::new(),
-            part_of_refs: Json::object_string_list(&value, "part_of_refs", "name"),
+    pub(crate) fn from_raw(
+        raw: &RawPullRequest,
+        commits: Option<Vec<CommitRecord>>,
+        users: &ResolvedIdentities,
+    ) -> Result<Self, String> {
+        Ok(Self {
+            metadata: IssuePrMetadata::from_raw(&raw.meta, users)?,
+            body: raw.body.clone(),
+            targets_dev: raw.base_branch == DEFAULT_DEVELOPMENT_BRANCH,
+            base_branch: raw.base_branch.clone(),
+            head_branch: raw.head_branch.clone(),
+            head_sha: raw.head_sha.clone(),
+            merged: raw.merged_at.is_some(),
+            merged_at: raw.merged_at.clone(),
+            commits_available: commits.is_some(),
+            commits: commits.unwrap_or_default(),
+            // No forge API exposes this value; kept for the consumers that read it.
+            part_of_refs: Vec::new(),
         })
     }
 
@@ -57,6 +57,10 @@ impl PullRequestRecord {
         &self.head_branch
     }
 
+    pub(crate) fn head_sha(&self) -> &str {
+        &self.head_sha
+    }
+
     pub(crate) fn base_branch(&self) -> &str {
         &self.base_branch
     }
@@ -69,12 +73,12 @@ impl PullRequestRecord {
         &self.commits
     }
 
-    pub(crate) fn part_of_refs(&self) -> &[String] {
-        &self.part_of_refs
+    pub(crate) fn commits_available(&self) -> bool {
+        self.commits_available
     }
 
-    pub(crate) fn set_commits(&mut self, commits: Vec<CommitRecord>) {
-        self.commits = commits;
+    pub(crate) fn part_of_refs(&self) -> &[String] {
+        &self.part_of_refs
     }
 
     pub(crate) fn commit_messages(&self) -> String {
@@ -84,6 +88,7 @@ impl PullRequestRecord {
             .collect::<Vec<_>>()
             .join("\n")
     }
+
     pub(crate) fn payload(&self) -> String {
         format!(
             "{}\n{}\n{}",

@@ -4,6 +4,7 @@ use crate::constants::{
     GITHUB_ENV_TOKEN, GITHUB_MISSING_TOKEN, GITHUB_STATE_OPEN, GITHUB_UNREADABLE_BODY,
 };
 use crate::defaults::DEFAULT_PER_PAGE;
+use crate::format::Url;
 
 use std::{env, fmt, fs::OpenOptions, io::Write};
 
@@ -97,7 +98,7 @@ impl GithubCli {
         issue_number: u64,
         label: &str,
     ) -> Result<(), String> {
-        let label = Self::encode_path_segment(label);
+        let label = Url::encode_component(label);
         let url = format!("{GITHUB_API_URL}/repos/{repo}/issues/{issue_number}/labels/{label}");
         let response = self.client()?.delete(url).send();
 
@@ -179,21 +180,6 @@ impl GithubCli {
         response
             .json::<Vec<IssueComment>>()
             .map_err(|error| format!("Failed to parse PR #{issue_number} comments: {error}"))
-    }
-
-    fn encode_path_segment(value: &str) -> String {
-        let mut encoded = String::new();
-
-        for byte in value.bytes() {
-            match byte {
-                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
-                    encoded.push(byte as char);
-                }
-                _ => encoded.push_str(&format!("%{byte:02X}")),
-            }
-        }
-
-        encoded
     }
 
     pub(crate) fn write_output(key: &str, value: &str) -> Result<(), String> {

@@ -146,6 +146,7 @@ impl IdentityRegistry {
         }
 
         self.users.validate(PATH_IDENTITY_USERS)?;
+        self.github.validate(PATH_IDENTITY_GITHUB)?;
         self.gitea.validate(PATH_IDENTITY_GITEA)?;
 
         for internal in self.github.identities().chain(self.gitea.identities()) {

@@ -1,4 +1,4 @@
-/// Numeric identifier of an account, scoped to one provider (and one instance for Gitea).
+/// Numeric identifier of an account, scoped to one forge provider and instance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct ExternalUserId(u64);
 

@@ -1,8 +1,8 @@
-use crate::commands::{CommandArgs, GitCli, GitHubCli};
+use crate::commands::{CommandArgs, GitCli, GithubCli};
 
 pub(crate) struct CommonContext {
     pub(crate) args: CommandArgs,
-    pub(crate) github: GitHubCli,
+    pub(crate) github: GithubCli,
     pub(crate) git: GitCli,
 }
 
@@ -10,7 +10,7 @@ impl CommonContext {
     pub(crate) fn new(args: CommandArgs) -> Self {
         Self {
             args,
-            github: GitHubCli,
+            github: GithubCli,
             git: GitCli,
         }
     }

@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 pub(crate) const DEFAULT_BRANCH: &str = "main";
 pub(crate) const DEFAULT_DEVELOPMENT_BRANCH: &str = "dev";
 pub(crate) const DEFAULT_REMOTE: &str = "origin";
@@ -70,3 +72,9 @@ pub(crate) const CLOSES_REOPEN_DETECTED_ACROSS_MULTIPLE_SOURCE_BRANCHES: &str =
     "Closes + Reopen detected across multiple source branches; explicit decision required.";
 pub(crate) const CLOSES_REOPEN_DETECTED_WITHOUT_EXPLICIT_DECISION: &str =
     "Closes + Reopen detected without explicit decision.";
+pub(crate) const AUTOMATION_BRANCH: &str = "automation-branch";
+pub(crate) const ISSUES_PATH: &str = "scan/issues.ron";
+pub(crate) const PRS_PATH: &str = "scan/prs.ron";
+pub(crate) const COMMITS_PATH: &str = "scan/commits.ron";
+pub(crate) const SCAN_DIR: &str = "scan";
+pub(crate) const LATEST_PATH: &str = "scan/latest.ron";

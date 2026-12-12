@@ -1,14 +1,29 @@
-//! CLI binary providing automation primitives for repo_base_template scripts.
-//! Called from GitHub Actions workflows and shell scripts.
-mod cli;
-mod commands;
-mod defaults;
-mod format;
-mod regex;
+//! CLI binary providing automation primitives for GitHub Actions workflows.
+//! Called from GitHub Actions workflows via `cargo run -- automation <subcommand>`.
 
-use crate::cli::AutomationCli;
-use crate::commands::CommandArgs;
+mod auto_add_closes;
+mod automation_cli;
+mod automation_context;
+mod automation_keywords;
+mod body_contract;
+mod cli;
+mod closure_neutralizer;
+mod commands;
+mod common_context;
+mod defaults;
+mod directive_conflict_guard;
+mod github_scanner;
+mod issue_pr_metadata;
+mod issue_reopen_on_dev;
+mod manager_files;
+mod regex;
+mod repo_scanner;
+mod scan_cache;
+
 use std::{env, process};
+
+use crate::automation_cli::AutomationCli;
+use crate::commands::CommandArgs;
 
 fn main() {
     let args: Vec<String> = env::args().collect();
@@ -17,14 +32,16 @@ fn main() {
     match command {
         "" | "help" | "--help" | "-h" => {
             println!("Usage: <command> [options]");
-            println!("Available commands: automation");
-            process::exit(0);
+            println!();
+            println!("Available commands:");
+            println!("  automation    Run an automation subcommand");
+            println!();
+            println!("Run '<command> help' for subcommand-specific usage.");
         }
         "automation" => {
-            let command_args = CommandArgs::new(args.clone());
-            let cli = AutomationCli::new(command_args);
             let subcommand = args.get(2).map(String::as_str).unwrap_or("");
-            cli.handle_subcommand(subcommand);
+            let command_args = CommandArgs::new(args.clone());
+            AutomationCli::new(command_args).handle_subcommand(subcommand);
         }
         unknown => {
             eprintln!("Unknown command: {unknown}");

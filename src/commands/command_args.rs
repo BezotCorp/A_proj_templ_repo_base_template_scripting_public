@@ -1,7 +1,6 @@
 use std::env;
 
 use crate::cli::CliError;
-use crate::commands::{ReferenceInput, ReferenceKind, ReferenceNumber};
 use crate::defaults;
 
 #[derive(Clone)]
@@ -34,36 +33,6 @@ impl CommandArgs {
         Err(CliError::Usage("flag is required"))
     }
 
-    pub(crate) fn extract_flag_value_or<'a>(&'a self, flag: &str, default: &'a str) -> &'a str {
-        let mut i = 0;
-        while i < self.args.len() {
-            match self.args.get(i).map(String::as_str) {
-                Some(f) if f == flag => {
-                    i += 1;
-                    return self.args.get(i).map(String::as_str).unwrap_or(default);
-                }
-                Some(_) => i += 1,
-                None => break,
-            }
-        }
-        default
-    }
-
-    pub(crate) fn extract_reference_number(
-        &self,
-        flag: &str,
-        kind: Option<ReferenceKind>,
-    ) -> Option<ReferenceNumber> {
-        self.extract_flag_value(flag)
-            .ok()
-            .map(|value| ReferenceInput::from_text(&value))
-            .map(|reference| match kind {
-                Some(kind) => reference.with_kind(kind),
-                None => reference,
-            })
-            .and_then(|reference| reference.normalize())
-    }
-
     pub(crate) fn has_flag(&self, flag: &str) -> bool {
         self.args.iter().any(|arg| arg == flag)
     }
@@ -78,8 +47,17 @@ impl CommandArgs {
             })
     }
 
-    pub(crate) fn resolve_issue_number(&self, flag: &str) -> Result<ReferenceNumber, String> {
-        self.extract_reference_number(flag, Some(ReferenceKind::Issue))
-            .ok_or_else(|| "Invalid or missing issue.".to_string())
+    pub(crate) fn worktree(&self) -> Result<String, CliError> {
+        self.extract_flag_value("--worktree")
+    }
+
+    pub(crate) fn pr_number(&self) -> Result<u64, CliError> {
+        self.extract_flag_value("--pr")?
+            .parse::<u64>()
+            .map_err(|_| CliError::Usage("Invalid PR number"))
+    }
+
+    pub(crate) fn repo(&self) -> Result<String, CliError> {
+        self.extract_flag_value("--repo")
     }
 }

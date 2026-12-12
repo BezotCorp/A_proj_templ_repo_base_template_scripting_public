@@ -18,6 +18,12 @@ pub(crate) static ISSUE_DIRECTIVE_EVENT_REGEX: LazyLock<Result<Regex, regex::Err
         Regex::new(r"(?i)\b(cancel-closes|closes|fixes|reopen|reopens)\b\s+(rejected\s+)?(#\d+)")
     });
 
+pub(crate) static REOPEN_REF_REGEX: LazyLock<Result<Regex, regex::Error>> =
+    LazyLock::new(|| Regex::new(r"(?i)\breopens?\b\s+(?:rejected\s+)?[^#\s]*#([0-9]+)"));
+
+pub(crate) static SOURCE_BRANCH_REGEX: LazyLock<Result<Regex, regex::Error>> =
+    LazyLock::new(|| Regex::new(r"(?m)^Merge pull request #[0-9]+ from [^/]+/(.+)$"));
+
 pub(crate) static REFERENCE_IN_TEXT_REGEX: LazyLock<Result<Regex, regex::Error>> =
     LazyLock::new(|| Regex::new(r"(?:^|[^\w])#?(\d+)\b"));
 

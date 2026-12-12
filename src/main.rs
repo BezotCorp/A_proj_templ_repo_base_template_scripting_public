@@ -1,6 +1,5 @@
 //! CLI binary providing automation primitives for GitHub Actions workflows.
 //! Called from GitHub Actions workflows via `cargo run -- automation <subcommand>`.
-
 mod automation;
 mod cli;
 mod commands;
@@ -9,7 +8,6 @@ mod defaults;
 mod directives;
 mod forges;
 mod format;
-mod github_actions;
 mod identity;
 mod records;
 mod regex;

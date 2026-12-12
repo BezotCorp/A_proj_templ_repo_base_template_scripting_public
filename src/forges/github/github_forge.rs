@@ -1,4 +1,3 @@
-use crate::format::BaseUrl;
 use std::ops::ControlFlow;
 
 use reqwest::StatusCode;
@@ -11,11 +10,11 @@ use crate::constants::{
     GITHUB_RETRY_AFTER_HEADER, GITHUB_SCANNER_USER_AGENT,
 };
 use crate::defaults::DEFAULT_PER_PAGE;
-use crate::forges::Transport;
 use crate::forges::{
     Forge, ForgeConfig, ForgeError, PullScope, RawCommit, RawIssue, RawPullCommits, RawPullRequest,
-    RepoInfo, RepoPath,
+    RepoInfo, RepoPath, Transport,
 };
+use crate::format::BaseUrl;
 use crate::format::Url;
 use crate::identity::{ExternalUserId, ProviderKey};
 

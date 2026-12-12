@@ -1,4 +1,4 @@
-use crate::github_actions::GithubOutput;
+use crate::forges::GithubOutput;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::automation::AutomationContext;

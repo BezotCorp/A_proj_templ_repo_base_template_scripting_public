@@ -1,3 +1,3 @@
 mod git_cli;
 
-pub(crate) use crate::commands::git_cli::GitCli;
+pub(crate) use self::git_cli::GitCli;

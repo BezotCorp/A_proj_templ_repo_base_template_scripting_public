@@ -2,13 +2,9 @@ use std::env;
 
 use crate::cli::CommandArgs;
 use crate::constants::{
-    ENV_FORGE, ENV_FORGE_TOKEN, ENV_FORGE_URL, ENV_GITEA_TOKEN, FLAG_FORGE, FLAG_FORGE_URL,
-    FORGE_GITEA, FORGE_GITHUB, GIT_BASIC_AUTH_USER, GITEA_API_PATH, GITHUB_DOTCOM_API_URL,
-    GITHUB_ENTERPRISE_API_PATH, GITHUB_ENV_APP_TOKEN, GITHUB_WEB_URL,
+    ENV_FORGE, ENV_FORGE_TOKEN, ENV_FORGE_URL, FLAG_FORGE, FLAG_FORGE_URL, GIT_BASIC_AUTH_USER,
 };
-use crate::forges::GiteaForge;
-use crate::forges::GithubForge;
-use crate::forges::{Forge, ForgeError, ForgeKind, RepoPath};
+use crate::forges::{Forge, ForgeError, ForgeKind, GiteaForge, GithubForge, RepoPath};
 use crate::format::BaseUrl;
 use crate::storage::GitRemote;
 
@@ -31,38 +27,18 @@ impl ForgeConfig {
     /// Resolve the configuration from `--forge`/`--forge-url` or `AUTOMATION_FORGE`/`AUTOMATION_FORGE_URL`.
     /// The forge defaults to GitHub; a Gitea instance URL is mandatory.
     pub(crate) fn from_args(args: &CommandArgs) -> Result<Self, String> {
-        let kind = match Self::setting(args, FLAG_FORGE, ENV_FORGE).as_deref() {
-            None | Some(FORGE_GITHUB) => ForgeKind::Github,
-            Some(FORGE_GITEA) => ForgeKind::Gitea,
-            Some(other) => {
-                return Err(format!(
-                    "Unknown forge '{other}'. Supported forges: {FORGE_GITHUB}, {FORGE_GITEA}."
-                ));
-            }
-        };
-        let url = Self::setting(args, FLAG_FORGE_URL, ENV_FORGE_URL);
-
-        let (web_url, api_url, native_token_env) = match kind {
-            ForgeKind::Github => {
-                let web_url = BaseUrl::parse(url.as_deref().unwrap_or(GITHUB_WEB_URL))?;
-                let api_url = if web_url.is_github_dot_com() {
-                    GITHUB_DOTCOM_API_URL.to_string()
-                } else {
-                    format!("{web_url}{GITHUB_ENTERPRISE_API_PATH}")
-                };
-                (web_url, api_url, GITHUB_ENV_APP_TOKEN)
-            }
-            ForgeKind::Gitea => {
-                let url = url.ok_or_else(|| {
-                    format!(
-                        "A Gitea forge needs its instance URL: use {FLAG_FORGE_URL} or {ENV_FORGE_URL}."
-                    )
-                })?;
-                let web_url = BaseUrl::parse(&url)?;
-                let api_url = format!("{web_url}{GITEA_API_PATH}");
-                (web_url, api_url, ENV_GITEA_TOKEN)
-            }
-        };
+        let kind = ForgeKind::parse(Self::setting(args, FLAG_FORGE, ENV_FORGE).as_deref())?;
+        let url = Self::setting(args, FLAG_FORGE_URL, ENV_FORGE_URL)
+            .or_else(|| kind.default_web_url().map(str::to_string))
+            .ok_or_else(|| {
+                format!(
+                    "A {} forge needs its instance URL: use {FLAG_FORGE_URL} or {ENV_FORGE_URL}.",
+                    kind.label()
+                )
+            })?;
+        let web_url = BaseUrl::parse(&url)?;
+        let api_url = kind.api_url(&web_url);
+        let native_token_env = kind.native_token_env();
 
         let token = env::var(ENV_FORGE_TOKEN)
             .or_else(|_| env::var(native_token_env))

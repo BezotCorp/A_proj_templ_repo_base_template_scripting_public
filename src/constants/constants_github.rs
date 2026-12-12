@@ -29,3 +29,4 @@ pub(crate) const GITHUB_SCANNER_USER_AGENT: &str = "github-scanner";
 pub(crate) const GITHUB_RATE_REMAINING_HEADER: &str = "X-RateLimit-Remaining";
 pub(crate) const GITHUB_RETRY_AFTER_HEADER: &str = "Retry-After";
 pub(crate) const GITHUB_API_ERROR: &str = "GitHub API returned";
+pub(crate) const GITHUB_URL: &str = "https://github.com";

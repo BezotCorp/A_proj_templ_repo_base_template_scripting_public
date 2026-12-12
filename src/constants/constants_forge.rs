@@ -4,6 +4,7 @@ pub(crate) const ENV_FORGE_URL: &str = "AUTOMATION_FORGE_URL";
 pub(crate) const ENV_FORGE_TOKEN: &str = "AUTOMATION_FORGE_TOKEN";
 pub(crate) const ENV_GITEA_TOKEN: &str = "GITEA_TOKEN";
 
+// TODO: to verify — these names are only used by `ForgeKind`; they may belong in forge_kind.rs.
 pub(crate) const FORGE_GITHUB: &str = "github";
 pub(crate) const FORGE_GITEA: &str = "gitea";
 pub(crate) const GITHUB_WEB_URL: &str = "https://github.com";

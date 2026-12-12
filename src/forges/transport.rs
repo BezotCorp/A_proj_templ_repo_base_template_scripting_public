@@ -11,10 +11,8 @@ use crate::constants::{
     GITHUB_RATE_REMAINING_HEADER, GITHUB_RETRY_AFTER_HEADER, GITHUB_UNREADABLE_BODY,
     HTTP_BASE_DELAY_MS, HTTP_MAX_ATTEMPTS, HTTP_RATE_LIMIT_RESET_HEADER,
 };
-use crate::forges::ForgeError;
+use crate::forges::{ForgeError, RateLimitRule};
 use crate::format::Url;
-
-use crate::forges::RateLimitRule;
 
 /// Shared HTTP plumbing: retries, rate limiting and `Link` pagination.
 ///

@@ -1,16 +1,14 @@
+use regex::Regex;
+
 use crate::constants::{FLAG_GH_CURRENT_BODY, FLAG_GH_PREVIOUS_BODY, GITHUB_OUTPUT_SKIP};
 use crate::defaults::{
     CLOSURE_NEUTRALIZER, CLOSURE_NEUTRALIZER_HELP, CLOSURE_NEUTRALIZER_REEVALUATE,
     CLOSURE_NEUTRALIZER_SKIP_CHECK, PREFIX_ISSUE_AND_PR,
 };
 use crate::directives::NeutralizationPlan;
-use crate::github_actions::GithubOutput;
+use crate::forges::GithubOutput;
 
-use regex::Regex;
-
-use crate::automation::AutomationContext;
-use crate::automation::Command;
-use crate::automation::CommandContext;
+use crate::automation::{AutomationContext, Command, CommandContext};
 
 use crate::regex::{CHECKBOX_REGEX, REJECTED_REGEX};
 use crate::scan::ScanLoader;

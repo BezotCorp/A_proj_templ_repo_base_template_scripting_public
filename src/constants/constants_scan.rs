@@ -5,4 +5,4 @@ pub(crate) const SCAN_SCHEMA_VERSION: u32 = 2;
 pub(crate) const SINCE_OVERLAP_MINUTES: i64 = 10;
 /// How many times a collection is recomputed when another writer updated the data branch.
 pub(crate) const MAX_PUBLISH_ATTEMPTS: u32 = 5;
-pub(crate) const SCAN_COMMIT_MESSAGE: &str = "chore(automation): update scan data";
+pub(crate) const SCAN_COMMIT_MESSAGE: &str = "chore: update scan data";

@@ -2,8 +2,8 @@ use std::env;
 
 use crate::constants::{
     DEFAULT_DATA_BRANCH, DEFAULT_DATA_REPO, ENV_DATA_BRANCH, ENV_DATA_REPO, ENV_DATA_TOKEN,
-    ENV_DATA_URL, GIT_BASIC_AUTH_USER, GITHUB_ENV_APP_TOKEN, GITHUB_WEB_URL, PATH_IDENTITY_GITEA,
-    PATH_IDENTITY_GITHUB, PATH_IDENTITY_USERS, REGISTRY_COMMIT_MESSAGE,
+    ENV_DATA_URL, GITHUB_ENV_APP_TOKEN, GITHUB_GIT_BASIC_AUTH_USER, GITHUB_WEB_URL,
+    PATH_IDENTITY_GITEA, PATH_IDENTITY_GITHUB, PATH_IDENTITY_USERS, REGISTRY_COMMIT_MESSAGE,
 };
 use crate::forges::RepoPath;
 use crate::format::BaseUrl;
@@ -34,9 +34,9 @@ impl IdentityStore {
             })?;
 
         Ok(Self::new(
-            GitRemote::new(
+            GitRemote::basic(
                 format!("{base}/{}.git", repo.as_str()),
-                GIT_BASIC_AUTH_USER,
+                GITHUB_GIT_BASIC_AUTH_USER,
                 &token,
             ),
             branch,

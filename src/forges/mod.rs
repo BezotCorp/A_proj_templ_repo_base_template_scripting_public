@@ -1,4 +1,5 @@
 mod forge;
+mod forge_access;
 mod forge_config;
 mod forge_error;
 mod forge_kind;
@@ -18,6 +19,7 @@ mod transport;
 mod user_parser;
 
 pub(crate) use self::forge::Forge;
+pub(crate) use self::forge_access::ForgeAccess;
 pub(crate) use self::forge_config::ForgeConfig;
 pub(crate) use self::forge_error::ForgeError;
 pub(crate) use self::forge_kind::ForgeKind;

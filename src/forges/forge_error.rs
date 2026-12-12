@@ -27,6 +27,11 @@ impl ForgeError {
         Self::Malformed(message.into())
     }
 
+    /// The forge answered "not found" (HTTP 404).
+    pub(crate) fn is_not_found(&self) -> bool {
+        matches!(self, Self::Api { status: 404, .. })
+    }
+
     /// For a payload field error reported as text.
     pub(crate) fn field(message: String) -> Self {
         Self::Malformed(message)

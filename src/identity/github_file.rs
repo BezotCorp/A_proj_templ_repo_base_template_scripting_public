@@ -4,8 +4,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::constants::{GITHUB_WEB_URL, IDENTITY_SCHEMA_VERSION};
 use crate::format::BaseUrl;
-use crate::identity::{ExternalUserId, InternalUserId};
+use crate::identity::{ExternalUserId, InstanceAccounts, InternalUserId};
 
+/// `github.ron`: the accounts of every GitHub instance.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct GithubFile {
     schema_version: u32,
@@ -14,7 +15,7 @@ pub(crate) struct GithubFile {
     accounts: BTreeMap<u64, InternalUserId>,
 
     #[serde(default)]
-    instances: BTreeMap<String, BTreeMap<u64, InternalUserId>>,
+    instances: InstanceAccounts,
 }
 
 impl GithubFile {
@@ -22,7 +23,7 @@ impl GithubFile {
         Self {
             schema_version: IDENTITY_SCHEMA_VERSION,
             accounts: BTreeMap::new(),
-            instances: BTreeMap::new(),
+            instances: InstanceAccounts::default(),
         }
     }
 
@@ -37,10 +38,8 @@ impl GithubFile {
                 }
 
                 if !self.accounts.is_empty() {
-                    self.instances.insert(
-                        GITHUB_WEB_URL.to_string(),
-                        std::mem::take(&mut self.accounts),
-                    );
+                    self.instances
+                        .adopt(GITHUB_WEB_URL, std::mem::take(&mut self.accounts));
                 }
 
                 self.schema_version = IDENTITY_SCHEMA_VERSION;
@@ -67,10 +66,7 @@ impl GithubFile {
     }
 
     pub(crate) fn get(&self, instance: &BaseUrl, id: ExternalUserId) -> Option<InternalUserId> {
-        self.instances
-            .get(instance.as_str())
-            .and_then(|accounts| accounts.get(&id.value()))
-            .copied()
+        self.instances.get(instance, id)
     }
 
     pub(crate) fn insert(
@@ -79,14 +75,11 @@ impl GithubFile {
         id: ExternalUserId,
         internal: InternalUserId,
     ) {
-        self.instances
-            .entry(instance.to_string())
-            .or_default()
-            .insert(id.value(), internal);
+        self.instances.insert(instance, id, internal);
     }
 
     pub(crate) fn identities(&self) -> impl Iterator<Item = InternalUserId> + '_ {
-        self.instances.values().flat_map(BTreeMap::values).copied()
+        self.instances.identities()
     }
 
     pub(crate) fn validate(&self, path: &str) -> Result<(), String> {
@@ -94,16 +87,6 @@ impl GithubFile {
             return Err(format!("{path} still contains legacy schema-v1 accounts."));
         }
 
-        for key in self.instances.keys() {
-            let normalized = BaseUrl::parse(key).map_err(|error| format!("{path}: {error}"))?;
-
-            if normalized.as_str() != key {
-                return Err(format!(
-                    "{path}: instance key '{key}' is not normalized (expected '{normalized}')."
-                ));
-            }
-        }
-
-        Ok(())
+        self.instances.validate(path)
     }
 }

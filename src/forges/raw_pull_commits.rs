@@ -11,6 +11,16 @@ pub(crate) enum RawPullCommits {
 }
 
 impl RawPullCommits {
+    /// A listing from a forge that silently caps its answer at `cap` commits: an answer
+    /// that reaches the cap cannot be trusted to be complete.
+    pub(crate) fn from_capped_listing(commits: Vec<RawCommit>, cap: usize) -> Self {
+        if commits.len() >= cap {
+            Self::Truncated(commits)
+        } else {
+            Self::Complete(commits)
+        }
+    }
+
     pub(crate) fn commits(&self) -> &[RawCommit] {
         match self {
             Self::Complete(commits) | Self::Truncated(commits) => commits,

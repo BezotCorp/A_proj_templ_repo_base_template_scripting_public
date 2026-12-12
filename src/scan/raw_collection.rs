@@ -2,7 +2,6 @@ use std::collections::BTreeSet;
 
 use crate::forges::{RawCommit, RawItemMeta};
 use crate::identity::ExternalUserId;
-use crate::scan::CollectedCommits;
 use crate::scan::CollectedPull;
 
 /// What a collection fetched from the forge, before identity resolution.
@@ -58,10 +57,7 @@ impl RawCollection {
         let pull_commits = self
             .pull_requests
             .iter()
-            .flat_map(|pull| match pull.commits() {
-                CollectedCommits::Fetched(commits) => commits.commits(),
-                CollectedCommits::Reuse => &[],
-            });
+            .flat_map(|pull| pull.commits().fetched());
 
         self.issues
             .iter()

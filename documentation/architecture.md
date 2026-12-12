@@ -2,92 +2,159 @@
 
 ## Purpose
 
-This template repository centralizes automation logic that is meant to be reused by many generated repositories.
+This template repository centralizes automation logic reused by generated repositories.
 
-The repository has two distinct layers:
+It has two distinct layers:
 
 1. **Template layer**
-   - Stored under [repository_elements](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/repository_elements)
-   - Contains the workflow files and repository content that will be copied into downstream repositories
+   - stored under [`repository_elements`](../repository_elements)
+   - contains workflows and repository content copied into downstream repositories
 
 2. **Automation implementation layer**
-   - Stored under [src](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src)
-   - Contains the Rust binary executed by those workflows
+   - stored under [`src`](../src)
+   - contains the Rust binary executed by those workflows
 
 ## Execution Model
 
-Downstream repositories do not embed this Rust code directly.
+Downstream repositories do not embed the Rust implementation directly.
 
-Instead, the copied workflows usually:
+Their workflows generally:
 
-1. generate a GitHub App token
-2. check out the current target repository when needed
+1. obtain the credentials required by the target forge
+2. check out the target repository when a working tree operation is required
 3. check out this central automation repository into `.automation`
 4. run `cargo run -- automation ...` from `.automation`
 
-This keeps workflow logic distributed while keeping implementation centralized.
+This keeps workflow definitions distributed while keeping automation implementation centralized.
 
 ## Main Areas
 
-### Workflow templates
+### CLI
 
-- [repository_elements/.github/workflows](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/repository_elements/.github/workflows)
-- Holds the reusable YAML workflows copied into target repositories
+[`src/cli`](../src/cli) owns argument parsing and subcommand routing.
 
-### Command-line entrypoint
+`AutomationCli` maps the public `automation` subcommands to focused implementations without containing their business logic.
 
-- [main.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/main.rs)
-- [automation_cli.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/cli/automation_cli.rs)
+### Automation
 
-The binary exposes one top-level command:
+[`src/automation`](../src/automation) contains the command-level business orchestration:
 
-- `automation`
-
-The `automation` command then routes to focused subcommands such as:
-
-- sync operations
-- PR validation refresh
-- closure hygiene
-- markdown/rustfmt automation
-- issue and PR guardrails
-
-### Infrastructure helpers
-
-- [github_cli.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/github_cli.rs)
-- [git_cli.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/git_cli.rs)
-
-These modules keep process execution and GitHub/Git command composition out of the business modules.
-
-### Business modules
-
-Each automation concern is isolated in its own command file under [src/commands](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands), for example:
-
-- sync orchestration
-- PR body contract generation
-- parent-child issue guards
+- scan collection
+- identity linking
+- PR body generation and validation
 - directive conflict handling
 - closure neutralization
+- issue reopening
+- automatic closure references
 
-### Data collection layers
+These modules compose lower-level services instead of implementing forge transport or data persistence themselves.
 
-The `scan` command is built from separate layers (all under [src](../src)):
+### Forges
 
-- `forges/`: the `Forge` trait, forge-neutral models (`RawIssue`, `RawPullRequest`, `RawCommit`), the shared HTTP transport (retries, rate limits, `Link` pagination), and one implementation per forge (`github.rs`, `gitea.rs`) holding every API difference
-- `identity/`: internal identifiers, external accounts, the registry model, its persistence in the central repository, and the resolver (discovery, strict mode, administrative links)
-- `storage/`: `GitStore`, consistent snapshot reads and isolated, fast-forward-only publication through a temporary bare repository
-- `scan/`: incremental `Collector`, `consolidate` (merge and history reconciliation), `ScanData` (the RON files) and `ScanLoader` (how other commands read them)
-- persisted models (`issue_record.rs`, `pull_request_record.rs`, `commit_record.rs`, `latest_index.rs`) use internal identifiers only
-- `repo_scanner.rs` and `identity_link.rs` are the thin commands orchestrating those layers
+[`src/forges`](../src/forges) owns forge-dependent behavior.
 
-See [data_collection.md](data_collection.md) and [identity_registry.md](identity_registry.md).
+The shared `Forge` trait exposes the operations required by forge-neutral collection code. GitHub and Gitea implementations live under:
+
+- [`src/forges/github`](../src/forges/github)
+- [`src/forges/gitea`](../src/forges/gitea)
+
+Each forge owns its API authentication, API layout, account namespace and Git HTTPS credentials.
+
+Shared HTTP mechanics such as retries, pagination and origin checks stay in the forge transport layer.
+
+GitHub-specific mutation helpers and GitHub Actions output handling also live under the GitHub forge module rather than in generic infrastructure.
+
+### Identity
+
+[`src/identity`](../src/identity) owns:
+
+- internal identities
+- external forge accounts
+- provider and instance scoping
+- registry validation and migrations
+- automatic resolution
+- administrative links
+- persistence of the central identity registry
+
+External numeric account identifiers are scoped by forge provider and normalized instance URL.
+
+### Scan
+
+[`src/scan`](../src/scan) is forge-neutral.
+
+It owns:
+
+- incremental collection
+- full rebuilds
+- pull-request commit reuse decisions
+- commit-history reconciliation
+- consolidated scan data
+- loading persisted scan data
+
+It only accesses forge behavior through the `Forge` interface.
+
+### Records
+
+[`src/records`](../src/records) contains the persisted domain models used by collected data.
+
+Persisted contributor references use internal identifiers, not forge handles, names or e-mail addresses.
+
+### Storage
+
+[`src/storage`](../src/storage) owns generic Git-backed persistence.
+
+`GitStore` reads and publishes through a private temporary bare repository, without modifying the user's working tree.
+
+`GitRemote` transports an already selected remote URL and authorization header. It does not choose GitHub or Gitea authentication conventions; those belong to the forge implementation or to the explicitly GitHub-hosted central identity store.
+
+### Working-tree Git
+
+[`src/commands/git_cli.rs`](../src/commands/git_cli.rs) contains Git process operations that intentionally act on a user working tree.
+
+Those operations are separate from `storage/`, whose data reads and publication must never depend on the user's checkout.
+
+### Formatting and shared models
+
+- [`src/format`](../src/format) contains validated and normalized value types such as forge base URLs and timestamps.
+- [`src/directives`](../src/directives) contains directive parsing and resolution models.
+- [`src/constants`](../src/constants) contains shared constants grouped by responsibility.
+
+## Dependency Direction
+
+The intended dependency direction is:
+
+```text
+automation
+    |
+    +--> scan ------> Forge trait
+    |
+    +--> identity --> storage
+    |
+    +--> forge-specific mutation APIs when a command is explicitly forge-specific
+
+GithubForge ----+
+                +--> Forge
+GiteaForge -----+
+
+storage
+    |
+    +--> generic Git transport only
+```
+
+Forge-neutral layers must not recreate GitHub or Gitea authentication rules.
 
 ## Boundary Rules
 
-- Workflow YAML should prefer native workflow configuration and `cargo run -- automation ...`
-- Business logic should live in dedicated Rust command modules
-- Generic GitHub process handling should stay in `github_cli.rs`
-- Generic Git process handling should stay in `git_cli.rs` (working tree commands) and `storage/` (data branch reads and publication, never through the user's working tree)
-- Business modules never call a forge API directly for collection: they go through the `Forge` trait
-- Contributors are referenced by internal identifier only; external accounts exist only in the central identity registry
-- Template docs belong under `repository_elements/.github/workflows/documentation`
-- Root architecture docs belong under `documentation/`
+- Workflow YAML should remain thin and prefer `cargo run -- automation ...`.
+- CLI code parses and routes; it does not contain business rules.
+- Command-level business logic lives under `automation/`.
+- Forge-specific API and Git authentication belongs under `forges/`.
+- Collection code accesses forge APIs through `Forge`.
+- Generic storage does not decide forge credentials.
+- Working-tree Git operations stay separate from data-branch persistence.
+- Contributors are persisted by internal identifier only.
+- External identities exist only in the central identity registry.
+- Template workflow documentation belongs under `repository_elements/.github/workflows/documentation`.
+- Root architecture documentation belongs under `documentation/`.
+
+See also [data_collection.md](data_collection.md) and [identity_registry.md](identity_registry.md).

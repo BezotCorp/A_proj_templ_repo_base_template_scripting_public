@@ -2,11 +2,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::forges::{RawPullCommits, RawPullRequest};
 use crate::identity::ResolvedIdentities;
-use crate::records::CommitRecord;
-use crate::records::IssueRecord;
-use crate::records::PullRequestRecord;
-use crate::scan::CollectedCommits;
-use crate::scan::{BranchHead, ConsolidationReport, RawCollection, ScanData};
+use crate::records::{CommitRecord, IssueRecord, PullRequestRecord};
+use crate::scan::{BranchHead, CollectedCommits, ConsolidationReport, RawCollection, ScanData};
 
 /// Merges a collection into the previous data.
 ///

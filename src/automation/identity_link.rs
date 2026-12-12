@@ -4,7 +4,7 @@ use crate::constants::{FLAG_EXTERNAL_ID, FLAG_INTERNAL_ID, FLAG_LOGIN};
 use crate::defaults::IDENTITY_LINK_HELP;
 use crate::forges::ForgeConfig;
 use crate::identity::{
-    ExternalAccount, ExternalUserId, IdentityResolver, IdentityStore, InternalUserId, LinkOutcome,
+    ExternalAccount, ExternalUserId, IdentityResolver, IdentityStore, InternalUserId,
 };
 
 /// Administrative declaration that a forge account is an already known identity.
@@ -59,12 +59,8 @@ impl Command for IdentityLink<'_> {
         let account = ExternalAccount::new(forge.provider(), external);
         let resolver = IdentityResolver::new(IdentityStore::from_env()?);
 
-        match resolver.link(&account, internal)? {
-            LinkOutcome::Linked => println!("Linked {account} to internal identity {internal}."),
-            LinkOutcome::AlreadyLinked => {
-                println!("{account} was already linked to internal identity {internal}.");
-            }
-        }
+        let outcome = resolver.link(&account, internal)?;
+        println!("{}", outcome.describe(&account, internal));
 
         Ok(())
     }

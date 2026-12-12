@@ -1,6 +1,9 @@
+use std::env;
+
 use crate::constants::{
-    ENV_GITEA_TOKEN, FORGE_GITEA, FORGE_GITHUB, GITEA_API_PATH, GITHUB_DOTCOM_API_URL,
-    GITHUB_ENTERPRISE_API_PATH, GITHUB_ENV_APP_TOKEN, GITHUB_WEB_URL,
+    ENV_FORGE_TOKEN, ENV_GITEA_TOKEN, FORGE_GITEA, FORGE_GITHUB, GITEA_API_PATH,
+    GITHUB_DOTCOM_API_URL, GITHUB_ENTERPRISE_API_PATH, GITHUB_ENV_APP_TOKEN, GITHUB_ENV_TOKEN,
+    GITHUB_WEB_URL,
 };
 use crate::format::BaseUrl;
 
@@ -44,6 +47,29 @@ impl ForgeKind {
         match self {
             Self::Github => "GitHub",
             Self::Gitea => "Gitea",
+        }
+    }
+
+    /// The token from the environment: the generic variable, then this forge's own
+    /// convention, then (GitHub only) the Actions token.
+    pub(crate) fn token_from_env(self) -> Option<String> {
+        env::var(ENV_FORGE_TOKEN)
+            .or_else(|_| env::var(self.native_token_env()))
+            .or_else(|_| match self {
+                Self::Github => env::var(GITHUB_ENV_TOKEN),
+                Self::Gitea => Err(env::VarError::NotPresent),
+            })
+            .ok()
+    }
+
+    /// Tells which variables could have provided the token.
+    pub(crate) fn missing_token_message(self) -> String {
+        let native = self.native_token_env();
+        match self {
+            Self::Github => format!(
+                "Missing forge token: set {ENV_FORGE_TOKEN}, {native} or {GITHUB_ENV_TOKEN}."
+            ),
+            Self::Gitea => format!("Missing forge token: set {ENV_FORGE_TOKEN} or {native}."),
         }
     }
 

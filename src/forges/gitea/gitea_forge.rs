@@ -8,15 +8,16 @@ use crate::constants::{GITEA_COMMIT_LIGHT_QUERY, GITEA_USER_AGENT};
 use crate::defaults::DEFAULT_PER_PAGE;
 use crate::forges::Transport;
 use crate::forges::{
-    Forge, ForgeConfig, ForgeError, PullScope, RawCommit, RawIssue, RawPullCommits, RawPullRequest,
-    RepoInfo, RepoPath,
+    Forge, ForgeAccess, ForgeConfig, ForgeError, PullScope, RawCommit, RawIssue, RawPullCommits,
+    RawPullRequest, RepoInfo, RepoPath,
 };
-use crate::format::{BaseUrl, Url};
+use crate::format::Url;
 use crate::identity::{ExternalUserId, ProviderKey};
+use crate::storage::GitRemote;
 
 pub(crate) struct GiteaForge {
     transport: Transport,
-    instance: BaseUrl,
+    access: ForgeAccess,
 }
 
 impl GiteaForge {
@@ -34,13 +35,23 @@ impl GiteaForge {
 
         Ok(Self {
             transport: Transport::new(headers, config.api_url(), Self::is_rate_limited)?,
-            instance: config.web_url().clone(),
+            access: ForgeAccess::new(config.web_url().clone(), config.token()),
         })
     }
 
     /// Gitea only throttles with 429 (when its optional rate limiter is enabled).
     fn is_rate_limited(status: StatusCode, _headers: &HeaderMap) -> bool {
         status == StatusCode::TOO_MANY_REQUESTS
+    }
+
+    fn authenticated_login(&self) -> Result<String, ForgeError> {
+        self.transport
+            .get("user")?
+            .get("login")
+            .and_then(Value::as_str)
+            .filter(|login| !login.is_empty())
+            .map(str::to_string)
+            .ok_or_else(|| ForgeError::malformed("authenticated Gitea user without `login`"))
     }
 
     /// Gitea account identifiers are positive; zero or negative values denote
@@ -60,7 +71,14 @@ impl GiteaForge {
 
 impl Forge for GiteaForge {
     fn provider(&self) -> ProviderKey {
-        ProviderKey::gitea(self.instance.clone())
+        ProviderKey::gitea(self.access.instance().clone())
+    }
+
+    fn git_remote(&self, repo: &str) -> Result<GitRemote, ForgeError> {
+        let repo = RepoPath::parse(repo)?;
+        let username = self.authenticated_login()?;
+
+        Ok(self.access.git_remote(&repo, &username))
     }
 
     fn repository(&self, repo: &str) -> Result<RepoInfo, ForgeError> {
@@ -130,7 +148,7 @@ impl Forge for GiteaForge {
                     .map(|value| RawCommit::from_json(value, Self::user))
                     .collect::<Result<Vec<_>, _>>()?,
             )),
-            Err(ForgeError::Api { status: 404, .. }) => Ok(RawPullCommits::Unavailable),
+            Err(error) if error.is_not_found() => Ok(RawPullCommits::Unavailable),
             Err(error) => Err(error),
         }
     }
@@ -150,7 +168,7 @@ impl Forge for GiteaForge {
                 .map(|sha| Some(sha.to_string()))
                 .ok_or_else(|| ForgeError::malformed("branch without `commit.id`")),
             // The default branch of an empty repository does not exist yet.
-            Err(ForgeError::Api { status: 404, .. }) => Ok(None),
+            Err(error) if error.is_not_found() => Ok(None),
             Err(error) => Err(error),
         }
     }

@@ -6,9 +6,7 @@ use crate::forges::{
     Forge, ForgeError, PullScope, RawCommit, RawIssue, RawItemMeta, RawPullCommits, RawPullRequest,
 };
 use crate::format::Timestamp;
-use crate::scan::CollectedCommits;
-use crate::scan::CollectedPull;
-use crate::scan::{RawCollection, ScanData};
+use crate::scan::{CollectedCommits, CollectedPull, RawCollection, ScanData};
 
 /// Fetches from the forge what is needed to bring `previous` up to date
 /// (or everything, when there is no previous data).

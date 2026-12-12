@@ -4,7 +4,6 @@ pub(crate) const GIT_REMOTE_NAME: &str = "origin";
 pub(crate) const GIT_FILE_MODE: &str = "100644";
 pub(crate) const GIT_AUTHOR_NAME: &str = "automation-bot";
 pub(crate) const GIT_AUTHOR_EMAIL: &str = "automation-bot@users.noreply.invalid";
-pub(crate) const GIT_BASIC_AUTH_USER: &str = "x-access-token";
 pub(crate) const GIT_ALLOWED_PROTOCOLS: &str = "https:http";
 /// Variables that would redirect Git to a repository, index or object store other than ours.
 pub(crate) const GIT_SCRUBBED_ENV: [&str; 9] = [

@@ -39,7 +39,6 @@ pub(crate) const REOPEN_KEY: &str = "Reopen";
 pub(crate) const DEFAULT_WORKTREE: &str = ".";
 pub(crate) const DEFAULT_PER_PAGE: u32 = 100;
 pub(crate) const CHANGE_FOOTPRINT_LIMIT: usize = 24;
-pub(crate) const DIRECTIVE_EVENT_REGEX_ERROR: &str = "Issue directive event regex failed";
 
 pub(crate) const RESOLVE_PR_BODY_CONTEXT: &str = "resolve-pr-body-context";
 pub(crate) const GENERATE_PR_DESCRIPTION: &str = "generate-pr-description";

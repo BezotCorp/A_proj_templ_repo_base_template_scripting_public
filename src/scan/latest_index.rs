@@ -1,10 +1,8 @@
-use crate::constants::{PATH_ISSUES, PATH_PRS, SCAN_SCHEMA_VERSION};
-use crate::records::CommitRecord;
-use crate::records::IssueRecord;
-use crate::records::PullRequestRecord;
-use crate::scan::BranchHead;
-use crate::scan::LatestEntry;
 use serde::{Deserialize, Serialize};
+
+use crate::constants::{PATH_ISSUES, PATH_PRS, SCAN_SCHEMA_VERSION};
+use crate::records::{CommitRecord, IssueRecord, PullRequestRecord};
+use crate::scan::{BranchHead, LatestEntry};
 
 /// `scan/latest.ron`, computed purely from the consolidated data.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

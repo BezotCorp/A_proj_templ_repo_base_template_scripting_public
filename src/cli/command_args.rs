@@ -22,22 +22,16 @@ impl CommandArgs {
 
     /// Extracts the value of a specific flag (e.g., --text, --issue).
     pub(crate) fn extract_flag_value(&self, flag: &str) -> Result<String, CliError> {
-        let mut i = 0;
-        while i < self.args.len() {
-            match self.args.get(i).map(String::as_str) {
-                Some(f) if f == flag => {
-                    i += 1;
-                    return self
-                        .args
-                        .get(i)
-                        .cloned()
-                        .ok_or(CliError::Usage(FLAG_VALUE_REQUIRED));
-                }
-                Some(_) => i += 1,
-                None => break,
-            }
-        }
-        Err(CliError::Usage(FLAG_REQUIRED))
+        let position = self
+            .args
+            .iter()
+            .position(|arg| arg == flag)
+            .ok_or(CliError::Usage(FLAG_REQUIRED))?;
+
+        self.args
+            .get(position + 1)
+            .cloned()
+            .ok_or(CliError::Usage(FLAG_VALUE_REQUIRED))
     }
 
     pub(crate) fn has_flag(&self, flag: &str) -> bool {
@@ -50,16 +44,6 @@ impl CommandArgs {
             .or_else(|| env::var(GITHUB_ENV_GH_REPO).ok())
             .or_else(|| env::var(GITHUB_ENV_REPOSITORY).ok())
             .ok_or_else(|| MISSING_REPOSITORY.to_string())
-    }
-
-    pub(crate) fn pr_number(&self) -> Result<u64, CliError> {
-        self.extract_flag_value(FLAG_GH_PR)?
-            .parse::<u64>()
-            .map_err(|_| CliError::Usage(INVALID_PR_NUMBER))
-    }
-
-    pub(crate) fn repo(&self) -> Result<String, CliError> {
-        self.extract_flag_value(FLAG_GH_REPO)
     }
 
     pub(crate) fn subcommand(&self) -> &str {

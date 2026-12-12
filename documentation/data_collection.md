@@ -42,7 +42,7 @@ An incomplete collection is never published: any failure (API error, exhausted r
 
 ## Forges
 
-GitHub and Gitea are supported at the same level behind the `Forge` trait ([src/forges/forge.rs](../src/forges/forge.rs)). The collection logic never depends on a forge; the API differences are confined to [github_forge.rs](../src/forges/github_forge.rs) and [gitea_forge.rs](../src/forges/gitea_forge.rs):
+GitHub and Gitea are supported at the same level behind the `Forge` trait ([src/forges/forge.rs](../src/forges/forge.rs)). The collection logic never depends on a forge; the API differences are confined to [github_forge.rs](../src/forges/github/github_forge.rs) and [gitea_forge.rs](../src/forges/gitea/gitea_forge.rs):
 
 | Concern                 | GitHub                                                                            | Gitea                                                          |
 | ----------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------- |
@@ -52,24 +52,24 @@ GitHub and Gitea are supported at the same level behind the `Forge` trait ([src/
 | Pull request details    | `GET /pulls/{n}`                                                                  | `GET /pulls/{n}`                                               |
 | Rate limits             | `429`, `403` with exhausted quota or `Retry-After`; waits for `X-RateLimit-Reset` | `429`                                                          |
 | Deleted/system accounts | `ghost` (id 10137) is treated as "no account"                                     | ids `<= 0` (deleted user, Actions) are "no account"            |
-| API root                | `https://api.github.com`                                                          | `<url>/api/v1`                                                 |
+| API root                | `https://api.github.com`, or `<url>/api/v3` for another GitHub instance           | `<url>/api/v1`                                                 |
 
 Common behaviour: HTTP redirects are never followed (a moved repository is reported, and credentials cannot be forwarded to another host); authorization headers are marked sensitive; pagination follows `Link: rel="next"` and refuses links leaving the API origin (the token is never sent elsewhere); `502/503/504` and rate limits are retried with back-off; payloads missing a required field are rejected rather than defaulted.
 
 ### Configuration
 
-| Setting      | Flag                    | Environment                                                                    | Default                                                                     |
-| ------------ | ----------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| Forge        | `--forge github\|gitea` | `AUTOMATION_FORGE`                                                             | `github`                                                                    |
-| Instance URL | `--forge-url`           | `AUTOMATION_FORGE_URL`                                                         | `https://github.com` (the only accepted GitHub URL); **required** for Gitea |
-| Token        |                         | `AUTOMATION_FORGE_TOKEN`, else `APP_GH_TOKEN` (GitHub) / `GITEA_TOKEN` (Gitea) | required                                                                    |
-| Repository   | `--repo`                | `GH_REPO`, `GITHUB_REPOSITORY`                                                 | required                                                                    |
+| Setting      | Flag                    | Environment                                                                                  | Default                                      |
+| ------------ | ----------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Forge        | `--forge github\|gitea` | `AUTOMATION_FORGE`                                                                           | `github`                                     |
+| Instance URL | `--forge-url`           | `AUTOMATION_FORGE_URL`                                                                       | `https://github.com`; **required** for Gitea |
+| Token        |                         | `AUTOMATION_FORGE_TOKEN`, else `APP_GH_TOKEN` / `GH_TOKEN` (GitHub) or `GITEA_TOKEN` (Gitea) | required                                     |
+| Repository   | `--repo`                | `GH_REPO`, `GITHUB_REPOSITORY`                                                               | required                                     |
 
-URLs are validated and normalized (lowercase scheme and host, default port and trailing slash removed). Credentials, queries and fragments in a URL are refused, and clear-text `http` is only accepted for `localhost`/loopback addresses, so a token never travels unencrypted. GitHub Enterprise Server is not supported: its account ids would collide with github.com's in the single GitHub namespace of the identity registry.
+URLs are validated and normalized (lowercase scheme and host, default port and trailing slash removed). Credentials, queries and fragments in a URL are refused, and clear-text `http` is only accepted for `localhost`/loopback addresses, so a token never travels unencrypted. GitHub and Gitea account identifiers are scoped to their normalized forge instance, so identical numeric account ids on different instances never collide.
 
-The token must be able to read the repository's issues and pull requests through the API and to push to its `automation-branch` over HTTPS. The central data repository has its own settings, see [identity_registry.md](identity_registry.md).
+The token must be able to read the repository's issues and pull requests through the API and to push to its `automation-branch` over HTTPS. GitHub Git access uses the token through GitHub's HTTPS Basic-auth convention. Gitea uses the authenticated account login with the access token as the Git HTTPS password; the login is obtained from the forge API rather than configured separately. The central data repository has its own settings, see [identity_registry.md](identity_registry.md).
 
-The mutating helpers used by other subcommands (`GithubCli`: comments, PR bodies, reopening) are still GitHub-only; restoring the business rules on Gitea is separate work.
+The mutating helpers used by other subcommands (`GithubApi`: comments, PR bodies, reopening) remain explicitly GitHub-only. They use the same `ForgeConfig` as collection, including a configured GitHub Enterprise API root, and reject a Gitea configuration rather than falling back to github.com. Extending those business operations to Gitea is separate from the forge-neutral collection path.
 
 ## Consistency and concurrency guarantees
 

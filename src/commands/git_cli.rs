@@ -1,6 +1,6 @@
-use crate::constants::{FLAG_GIT_NAME_ONLY, GIT_COMMAND, GIT_WORKTREE_ARG};
-
 use std::process::Command;
+
+use crate::constants::{FLAG_GIT_NAME_ONLY, GIT_COMMAND, GIT_WORKTREE_ARG};
 
 pub(crate) struct GitCli;
 

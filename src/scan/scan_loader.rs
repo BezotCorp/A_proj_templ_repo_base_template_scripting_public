@@ -13,7 +13,13 @@ impl ScanLoader {
     pub(crate) fn load(args: &CommandArgs) -> Result<ScanData, String> {
         let repo = args.resolve_repo()?;
         let config = ForgeConfig::from_args(args)?;
-        let store = GitStore::open(config.git_remote(&repo)?)?;
+        let forge = config
+            .connect()
+            .map_err(|error| format!("Failed to initialize forge: {error}"))?;
+        let remote = forge
+            .git_remote(&repo)
+            .map_err(|error| format!("Failed to configure Git access to {repo}: {error}"))?;
+        let store = GitStore::open(remote)?;
         let snapshot = store.snapshot(AUTOMATION_BRANCH, &SCAN_PATHS)?;
 
         ScanData::from_snapshot(&snapshot)?.ok_or_else(|| {

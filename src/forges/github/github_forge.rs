@@ -6,50 +6,55 @@ use serde_json::Value;
 
 use crate::constants::{
     GITHUB_ACCEPT, GITHUB_API_VERSION, GITHUB_API_VERSION_HEADER, GITHUB_AUTH_SCHEME,
-    GITHUB_GHOST_ID, GITHUB_GHOST_LOGIN, GITHUB_PR_COMMITS_LIMIT, GITHUB_RATE_REMAINING_HEADER,
-    GITHUB_RETRY_AFTER_HEADER, GITHUB_SCANNER_USER_AGENT,
+    GITHUB_GHOST_ID, GITHUB_GHOST_LOGIN, GITHUB_GIT_BASIC_AUTH_USER, GITHUB_PR_COMMITS_LIMIT,
+    GITHUB_RATE_REMAINING_HEADER, GITHUB_RETRY_AFTER_HEADER, GITHUB_SCANNER_USER_AGENT,
 };
 use crate::defaults::DEFAULT_PER_PAGE;
 use crate::forges::{
-    Forge, ForgeConfig, ForgeError, PullScope, RawCommit, RawIssue, RawPullCommits, RawPullRequest,
-    RepoInfo, RepoPath, Transport,
+    Forge, ForgeAccess, ForgeConfig, ForgeError, PullScope, RawCommit, RawIssue, RawPullCommits,
+    RawPullRequest, RepoInfo, RepoPath, Transport,
 };
-use crate::format::BaseUrl;
 use crate::format::Url;
 use crate::identity::{ExternalUserId, ProviderKey};
+use crate::storage::GitRemote;
 
 pub(crate) struct GithubForge {
     transport: Transport,
-    instance: BaseUrl,
+    access: ForgeAccess,
 }
 
 impl GithubForge {
     pub(crate) fn new(config: &ForgeConfig) -> Result<Self, ForgeError> {
-        let mut authorization =
-            HeaderValue::from_str(&format!("{GITHUB_AUTH_SCHEME} {}", config.token()))?;
+        let headers = Self::api_headers(config.token(), GITHUB_SCANNER_USER_AGENT)?;
+
+        Ok(Self {
+            transport: Transport::new(headers, config.api_url(), Self::is_rate_limited)?,
+            access: ForgeAccess::new(config.web_url().clone(), config.token()),
+        })
+    }
+
+    /// Headers every GitHub REST call carries; only the user agent differs per caller.
+    pub(crate) fn api_headers(
+        token: &str,
+        user_agent: &'static str,
+    ) -> Result<HeaderMap, header::InvalidHeaderValue> {
+        let mut authorization = HeaderValue::from_str(&format!("{GITHUB_AUTH_SCHEME} {token}"))?;
         authorization.set_sensitive(true);
 
         let mut headers = HeaderMap::new();
         headers.insert(header::AUTHORIZATION, authorization);
-        headers.insert(
-            header::USER_AGENT,
-            HeaderValue::from_static(GITHUB_SCANNER_USER_AGENT),
-        );
+        headers.insert(header::USER_AGENT, HeaderValue::from_static(user_agent));
         headers.insert(header::ACCEPT, HeaderValue::from_static(GITHUB_ACCEPT));
         headers.insert(
             GITHUB_API_VERSION_HEADER,
             HeaderValue::from_static(GITHUB_API_VERSION),
         );
-
-        Ok(Self {
-            transport: Transport::new(headers, config.api_url(), Self::is_rate_limited)?,
-            instance: config.web_url().clone(),
-        })
+        Ok(headers)
     }
 
     /// GitHub signals rate limits with 429, or with 403 plus either an exhausted
     /// quota (primary limit) or a `Retry-After` header (secondary limit).
-    fn is_rate_limited(status: StatusCode, headers: &HeaderMap) -> bool {
+    pub(crate) fn is_rate_limited(status: StatusCode, headers: &HeaderMap) -> bool {
         status == StatusCode::TOO_MANY_REQUESTS
             || (status == StatusCode::FORBIDDEN
                 && (Transport::header_u64(headers, GITHUB_RATE_REMAINING_HEADER) == Some(0)
@@ -74,7 +79,13 @@ impl GithubForge {
 
 impl Forge for GithubForge {
     fn provider(&self) -> ProviderKey {
-        ProviderKey::github(self.instance.clone())
+        ProviderKey::github(self.access.instance().clone())
+    }
+
+    fn git_remote(&self, repo: &str) -> Result<GitRemote, ForgeError> {
+        let repo = RepoPath::parse(repo)?;
+
+        Ok(self.access.git_remote(&repo, GITHUB_GIT_BASIC_AUTH_USER))
     }
 
     fn repository(&self, repo: &str) -> Result<RepoInfo, ForgeError> {
@@ -143,11 +154,10 @@ impl Forge for GithubForge {
 
         // GitHub never returns more than 250 commits for a pull request, and does not
         // say when it cut the list: a full-size answer cannot be trusted to be complete.
-        Ok(if commits.len() >= GITHUB_PR_COMMITS_LIMIT {
-            RawPullCommits::Truncated(commits)
-        } else {
-            RawPullCommits::Complete(commits)
-        })
+        Ok(RawPullCommits::from_capped_listing(
+            commits,
+            GITHUB_PR_COMMITS_LIMIT,
+        ))
     }
 
     fn branch_tip(&self, repo: &str, branch: &str) -> Result<Option<String>, ForgeError> {
@@ -165,7 +175,7 @@ impl Forge for GithubForge {
                 .map(|sha| Some(sha.to_string()))
                 .ok_or_else(|| ForgeError::malformed("branch without `commit.sha`")),
             // The default branch of an empty repository does not exist yet.
-            Err(ForgeError::Api { status: 404, .. }) => Ok(None),
+            Err(error) if error.is_not_found() => Ok(None),
             Err(error) => Err(error),
         }
     }

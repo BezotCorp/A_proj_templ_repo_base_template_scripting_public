@@ -5,7 +5,6 @@ use crate::identity::{
     ExternalAccount, ExternalUserId, IdentityStore, InternalUserId, LinkOutcome, ProviderKey,
     ResolutionMode, ResolvedIdentities,
 };
-use crate::storage::PublishOutcome;
 
 pub(crate) struct IdentityResolver {
     store: IdentityStore,
@@ -39,7 +38,7 @@ impl IdentityResolver {
                 .collect::<Vec<_>>();
 
             if !missing.is_empty() {
-                if mode == ResolutionMode::Strict {
+                if !mode.creates_identities() {
                     return Err(Self::blocked_message(&missing));
                 }
 
@@ -47,14 +46,14 @@ impl IdentityResolver {
                     registry.register_new(account)?;
                 }
 
-                match self.store.publish(&registry, revision.as_deref())? {
-                    PublishOutcome::Published(_) => {}
-                    PublishOutcome::Conflict => continue,
-                    PublishOutcome::Unchanged => {
-                        return Err(
-                            "Identity registry unexpectedly unchanged after additions.".into()
-                        );
-                    }
+                let published = self
+                    .store
+                    .publish(&registry, revision.as_deref())?
+                    .require_change(|| {
+                        "Identity registry unexpectedly unchanged after additions.".into()
+                    })?;
+                if published.is_none() {
+                    continue;
                 }
             }
 
@@ -80,16 +79,16 @@ impl IdentityResolver {
         for _ in 0..MAX_REGISTRY_ATTEMPTS {
             let (mut registry, revision) = self.store.load()?;
             let outcome = registry.link(account, internal)?;
-            if outcome == LinkOutcome::AlreadyLinked {
+            if !outcome.changes_registry() {
                 return Ok(outcome);
             }
 
-            match self.store.publish(&registry, revision.as_deref())? {
-                PublishOutcome::Published(_) => return Ok(outcome),
-                PublishOutcome::Conflict => {}
-                PublishOutcome::Unchanged => {
-                    return Err("Identity registry unexpectedly unchanged after link.".into());
-                }
+            let published = self
+                .store
+                .publish(&registry, revision.as_deref())?
+                .require_change(|| "Identity registry unexpectedly unchanged after link.".into())?;
+            if published.is_some() {
+                return Ok(outcome);
             }
         }
 

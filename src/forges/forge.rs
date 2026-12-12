@@ -4,6 +4,7 @@ use crate::forges::{
     ForgeError, PullScope, RawCommit, RawIssue, RawPullCommits, RawPullRequest, RepoInfo,
 };
 use crate::identity::{ExternalUserId, ProviderKey};
+use crate::storage::GitRemote;
 
 /// Operations the collection logic needs from a forge.
 ///
@@ -12,6 +13,9 @@ use crate::identity::{ExternalUserId, ProviderKey};
 pub(crate) trait Forge {
     /// Namespace of the account identifiers returned by this forge.
     fn provider(&self) -> ProviderKey;
+
+    /// Git remote of `repo`, with credentials appropriate for this forge.
+    fn git_remote(&self, repo: &str) -> Result<GitRemote, ForgeError>;
 
     fn repository(&self, repo: &str) -> Result<RepoInfo, ForgeError>;
 

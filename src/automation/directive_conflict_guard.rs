@@ -22,21 +22,15 @@ impl Command for DirectiveConflictGuard<'_> {
         let item = automation.item()?;
         let report = DirectiveReport::new(&automation)?;
         let next_body = report.updated_body(item.body());
+        let github = self.context.github()?;
 
         if next_body != item.body() {
-            self.context
-                .github()
-                .update_pull_request_body(&repo, item_number, &next_body)?;
+            github.update_pull_request_body(&repo, item_number, &next_body)?;
         }
 
         if let Some(comment_body) = report.comment_body(item_number) {
             let marker = DirectiveReport::comment_marker(item_number);
-            self.context.github().upsert_issue_comment_by_marker(
-                &repo,
-                item_number,
-                &marker,
-                &comment_body,
-            )?;
+            github.upsert_issue_comment_by_marker(&repo, item_number, &marker, &comment_body)?;
         }
 
         println!("{DIRECTIVE_CONFLICT_GUARD_EVALUATED}{item_number}.");

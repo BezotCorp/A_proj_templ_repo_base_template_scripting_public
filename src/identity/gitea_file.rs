@@ -1,24 +1,21 @@
-use std::collections::BTreeMap;
-
 use serde::{Deserialize, Serialize};
 
 use crate::constants::IDENTITY_SCHEMA_VERSION;
 use crate::format::BaseUrl;
-use crate::identity::{ExternalUserId, InternalUserId};
+use crate::identity::{ExternalUserId, InstanceAccounts, InternalUserId};
 
-/// `gitea.ron`: Gitea instance -> (account id on that instance -> internal identifier).
-/// Account ids are only unique within one instance, hence the separation.
+/// `gitea.ron`: the accounts of every Gitea instance.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct GiteaFile {
     schema_version: u32,
-    instances: BTreeMap<String, BTreeMap<u64, InternalUserId>>,
+    instances: InstanceAccounts,
 }
 
 impl GiteaFile {
     pub(crate) fn empty() -> Self {
         Self {
             schema_version: IDENTITY_SCHEMA_VERSION,
-            instances: BTreeMap::new(),
+            instances: InstanceAccounts::default(),
         }
     }
 
@@ -40,10 +37,7 @@ impl GiteaFile {
     }
 
     pub(crate) fn get(&self, instance: &BaseUrl, id: ExternalUserId) -> Option<InternalUserId> {
-        self.instances
-            .get(instance.as_str())
-            .and_then(|accounts| accounts.get(&id.value()))
-            .copied()
+        self.instances.get(instance, id)
     }
 
     pub(crate) fn insert(
@@ -52,27 +46,14 @@ impl GiteaFile {
         id: ExternalUserId,
         internal: InternalUserId,
     ) {
-        self.instances
-            .entry(instance.to_string())
-            .or_default()
-            .insert(id.value(), internal);
+        self.instances.insert(instance, id, internal);
     }
 
     pub(crate) fn identities(&self) -> impl Iterator<Item = InternalUserId> + '_ {
-        self.instances.values().flat_map(BTreeMap::values).copied()
+        self.instances.identities()
     }
 
-    /// Every instance key must be the normalized spelling of its URL, otherwise two
-    /// spellings of one instance could hold diverging mappings.
     pub(crate) fn validate(&self, path: &str) -> Result<(), String> {
-        for key in self.instances.keys() {
-            let normalized = BaseUrl::parse(key).map_err(|error| format!("{path}: {error}"))?;
-            if normalized.as_str() != key {
-                return Err(format!(
-                    "{path}: instance key '{key}' is not normalized (expected '{normalized}')."
-                ));
-            }
-        }
-        Ok(())
+        self.instances.validate(path)
     }
 }

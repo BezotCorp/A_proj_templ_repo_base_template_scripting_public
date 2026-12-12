@@ -1,8 +1,7 @@
 use std::collections::HashMap;
 
-use crate::constants::CANCEL_CLOSES_KEY;
-use crate::defaults::{CLOSE_KEY, REOPEN_KEY};
-use crate::regex::{DIRECTIVE_DECISION_REGEX, ISSUE_DIRECTIVE_EVENT_REGEX};
+use crate::directives::DirectiveEvent;
+use crate::regex::{DIRECTIVE_DECISION_REGEX, compiled};
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(crate) enum AutomationKeywords {
@@ -12,14 +11,6 @@ pub(crate) enum AutomationKeywords {
 }
 
 impl AutomationKeywords {
-    fn as_str(&self) -> &'static str {
-        match *self {
-            Self::Closes => CLOSE_KEY,
-            Self::Reopen => REOPEN_KEY,
-            Self::CancelCloses => CANCEL_CLOSES_KEY,
-        }
-    }
-
     pub(crate) fn parse(value: &str) -> Option<Self> {
         match value.trim().to_ascii_lowercase().as_str() {
             "close" | "closes" | "fixes" => Some(Self::Closes),
@@ -37,40 +28,31 @@ impl AutomationKeywords {
         matches!(self, Self::Reopen)
     }
 
+    pub(crate) fn is_cancellation(&self) -> bool {
+        matches!(self, Self::CancelCloses)
+    }
+
     pub(crate) fn parse_directives(payload: &str) -> Result<HashMap<String, Self>, String> {
-        let directive_re = DIRECTIVE_DECISION_REGEX
-            .as_ref()
-            .map_err(|error| format!("Directive regex failed: {error}"))?;
-        let event_re = ISSUE_DIRECTIVE_EVENT_REGEX
-            .as_ref()
-            .map_err(|error| format!("Event regex failed: {error}"))?;
+        let directive_re = compiled(&DIRECTIVE_DECISION_REGEX, "Directive")?;
 
         let mut explicit = HashMap::new();
 
         for capture in directive_re.captures_iter(payload) {
-            let issue = capture.get(1).map(|m| m.as_str()).unwrap_or("").to_string();
-            let decision = capture.get(2).map(|m| m.as_str()).and_then(Self::parse);
-            if !issue.is_empty()
-                && let Some(keyword) = decision
-            {
-                explicit.insert(issue, keyword);
-            }
+            // The pattern guarantees an `#<digits>` issue and a `close`/`reopen` decision;
+            // should it ever not hold, the directive is skipped rather than blocking the run.
+            let (Some(issue), Some(keyword)) = (
+                capture.get(1),
+                capture.get(2).and_then(|found| Self::parse(found.as_str())),
+            ) else {
+                eprintln!("Ignoring unreadable directive '{}'.", &capture[0]);
+                continue;
+            };
+            explicit.insert(issue.as_str().to_string(), keyword);
         }
 
-        for capture in event_re.captures_iter(payload) {
-            let action = capture.get(1).map(|m| m.as_str()).unwrap_or_default();
-            let _rejected = capture.get(2).is_some();
-            let issue = capture.get(3).map(|m| m.as_str()).unwrap_or("").to_string();
-
-            if issue.is_empty() {
-                continue;
-            }
-
-            match action {
-                action if action == Self::CancelCloses.as_str() => {
-                    explicit.remove(&issue);
-                }
-                _ => {}
+        for event in DirectiveEvent::parse_all(payload)? {
+            if event.keyword().is_cancellation() {
+                explicit.remove(event.issue());
             }
         }
 

@@ -1,5 +1,4 @@
-use crate::automation::Command;
-use crate::automation::CommandContext;
+use crate::automation::{Command, CommandContext};
 use crate::constants::{
     FLAG_FULL, FLAG_STRICT_IDENTITIES, MAX_PUBLISH_ATTEMPTS, SCAN_COMMIT_MESSAGE, SCAN_PATHS,
 };
@@ -24,14 +23,8 @@ impl<'a> Command for RepoScanner<'a> {
     fn run(&self) -> Result<(), String> {
         let args = self.context.args();
         let repo = args.resolve_repo()?;
-        let mode = if args.has_flag(FLAG_STRICT_IDENTITIES) {
-            ResolutionMode::Strict
-        } else {
-            ResolutionMode::Discover
-        };
-        // Strict mode must meet every contributor, historical ones included, so it never
-        // trusts previously collected data: it rebuilds everything from the forge.
-        let rebuild = args.has_flag(FLAG_FULL) || mode == ResolutionMode::Strict;
+        let mode = ResolutionMode::from_strict_flag(args.has_flag(FLAG_STRICT_IDENTITIES));
+        let rebuild = args.has_flag(FLAG_FULL) || mode.requires_full_rebuild();
 
         let config = ForgeConfig::from_args(args)?;
         let forge = config
@@ -55,7 +48,10 @@ impl<'a> Command for RepoScanner<'a> {
             let started_at = Timestamp::now()?;
 
             // One consistent read of the data branch: everything below derives from it.
-            let store = GitStore::open(config.git_remote(&repo)?)?;
+            let remote = forge
+                .git_remote(&repo)
+                .map_err(|error| format!("Failed to configure Git access to {repo}: {error}"))?;
+            let store = GitStore::open(remote)?;
             let snapshot = store.snapshot(AUTOMATION_BRANCH, &SCAN_PATHS)?;
             let existing = match ScanData::from_snapshot(&snapshot) {
                 Ok(existing) => existing,
@@ -90,8 +86,8 @@ impl<'a> Command for RepoScanner<'a> {
                 SCAN_COMMIT_MESSAGE,
             )?;
 
-            match outcome {
-                PublishOutcome::Published(revision) => {
+            match &outcome {
+                PublishOutcome::Published(_) => {
                     println!(
                         "Scan complete ({}): {} issues, {} PRs, {} commits; fetched {} issues, {} PRs, +{} / -{} commits; published {} to {AUTOMATION_BRANCH}.",
                         if incremental { "incremental" } else { "full" },
@@ -102,7 +98,7 @@ impl<'a> Command for RepoScanner<'a> {
                         report.pull_requests_fetched(),
                         report.commits_added(),
                         report.commits_dropped(),
-                        &revision[..7.min(revision.len())],
+                        outcome.short_revision().unwrap_or_default(),
                     );
                     return Ok(());
                 }

@@ -5,6 +5,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use reqwest::blocking::{Client, Response};
 use reqwest::header::{self, HeaderMap};
 use reqwest::redirect::Policy;
+use reqwest::{Method, StatusCode};
 use serde_json::Value;
 
 use crate::constants::{
@@ -14,10 +15,11 @@ use crate::constants::{
 use crate::forges::{ForgeError, RateLimitRule};
 use crate::format::Url;
 
-/// Shared HTTP plumbing: retries, rate limiting and `Link` pagination.
+/// Shared HTTP plumbing for forge APIs.
 ///
-/// Everything API-specific (authentication, URL layout, payload shape) is supplied by the
-/// forge implementation that owns the transport.
+/// Authentication and API-specific payload interpretation remain owned by the
+/// forge implementation. This type owns the configured client, API origin,
+/// redirect policy, read retries, rate-limit handling and pagination.
 pub(crate) struct Transport {
     client: Client,
     api_base: String,
@@ -25,8 +27,8 @@ pub(crate) struct Transport {
 }
 
 impl Transport {
-    /// `headers` carry the credentials. Redirects are never followed: a redirect could
-    /// move the credentials to another host, and a moved repository must be noticed.
+    /// `headers` carry the credentials. Redirects are never followed: a redirect
+    /// could move credentials to another host, and a moved repository must be noticed.
     pub(crate) fn new(
         headers: HeaderMap,
         api_base: &str,
@@ -51,6 +53,7 @@ impl Transport {
     }
 
     /// Walk every page of a listing, handing each page to `visit`.
+    ///
     /// `visit` may stop the walk early; otherwise the walk ends with the last page.
     pub(crate) fn pages(
         &self,
@@ -87,11 +90,27 @@ impl Transport {
 
     pub(crate) fn all(&self, path_and_query: &str) -> Result<Vec<Value>, ForgeError> {
         let mut all = Vec::new();
+
         self.pages(path_and_query, &mut |items| {
             all.extend(items);
             Ok(ControlFlow::Continue(()))
         })?;
+
         Ok(all)
+    }
+
+    pub(crate) fn post(&self, path: &str, body: &Value) -> Result<(), ForgeError> {
+        self.mutate(Method::POST, path, Some(body), false)
+    }
+
+    pub(crate) fn patch(&self, path: &str, body: &Value) -> Result<(), ForgeError> {
+        self.mutate(Method::PATCH, path, Some(body), false)
+    }
+
+    /// Delete one resource. A missing resource is treated as success when the
+    /// caller explicitly requested that behaviour.
+    pub(crate) fn delete_allow_not_found(&self, path: &str) -> Result<(), ForgeError> {
+        self.mutate(Method::DELETE, path, None, true)
     }
 
     pub(crate) fn header_u64(headers: &HeaderMap, name: &str) -> Option<u64> {
@@ -99,6 +118,37 @@ impl Transport {
             .get(name)
             .and_then(|value| value.to_str().ok())
             .and_then(|value| value.parse::<u64>().ok())
+    }
+
+    fn mutate(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<&Value>,
+        allow_not_found: bool,
+    ) -> Result<(), ForgeError> {
+        let url = self.url(path);
+        let mut request = self.client.request(method, &url);
+
+        if let Some(body) = body {
+            request = request.json(body);
+        }
+
+        let response = request.send().map_err(ForgeError::Http)?;
+        let status = response.status();
+
+        if status.is_success() || (allow_not_found && status == StatusCode::NOT_FOUND) {
+            return Ok(());
+        }
+
+        let message = response
+            .text()
+            .unwrap_or_else(|_| GITHUB_UNREADABLE_BODY.to_string());
+
+        Err(ForgeError::Api {
+            status: status.as_u16(),
+            message,
+        })
     }
 
     fn url(&self, path_and_query: &str) -> String {
@@ -128,6 +178,7 @@ impl Transport {
                         attempts: HTTP_MAX_ATTEMPTS,
                     });
                 }
+
                 thread::sleep(Self::retry_delay(&response, attempt));
                 continue;
             }
@@ -135,7 +186,8 @@ impl Transport {
             if !status.is_success() {
                 let message = response
                     .text()
-                    .unwrap_or_else(|_| String::from(GITHUB_UNREADABLE_BODY));
+                    .unwrap_or_else(|_| GITHUB_UNREADABLE_BODY.to_string());
+
                 return Err(ForgeError::Api {
                     status: status.as_u16(),
                     message,
@@ -144,6 +196,7 @@ impl Transport {
 
             let headers = response.headers().clone();
             let body = response.json::<Value>().map_err(ForgeError::InvalidJson)?;
+
             return Ok((body, headers));
         }
 
@@ -159,7 +212,6 @@ impl Transport {
             return Duration::from_secs(seconds);
         }
 
-        // Quota exhausted: wait for the announced reset instead of guessing.
         if Self::header_u64(headers, GITHUB_RATE_REMAINING_HEADER) == Some(0)
             && let Some(reset) = Self::header_u64(headers, HTTP_RATE_LIMIT_RESET_HEADER)
             && let Ok(now) = SystemTime::now().duration_since(UNIX_EPOCH)
@@ -167,7 +219,6 @@ impl Transport {
             return Duration::from_secs(reset.saturating_sub(now.as_secs()) + 1);
         }
 
-        // Exponential back-off: 1 s x 2^(attempt-1), capped at 64 s.
         Duration::from_millis(HTTP_BASE_DELAY_MS * (1u64 << (attempt - 1).min(6)))
     }
 
@@ -179,6 +230,7 @@ impl Transport {
 
             for part in segment.split(';') {
                 let part = part.trim();
+
                 if part.starts_with('<') && part.ends_with('>') {
                     url = Some(&part[1..part.len() - 1]);
                 } else if part == r#"rel="next""# {

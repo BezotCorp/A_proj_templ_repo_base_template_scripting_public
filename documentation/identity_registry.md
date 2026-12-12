@@ -9,11 +9,11 @@ Contributors are never stored by name, e-mail address or handle in collected dat
 - Repository: `BezotCorp/automation-data` (private), branch `main`.
 - Files, committed together in a single commit:
 
-| File                    | Content                                                                |
-| ----------------------- | ---------------------------------------------------------------------- |
-| `identities/users.ron`  | Every internal identifier ever allocated and the counter `next_id`     |
-| `identities/github.ron` | GitHub account id -> internal identifier                               |
-| `identities/gitea.ron`  | Gitea instance -> (account id on that instance -> internal identifier) |
+| File                    | Content                                                                 |
+| ----------------------- | ----------------------------------------------------------------------- |
+| `identities/users.ron`  | Every internal identifier ever allocated and the counter `next_id`      |
+| `identities/github.ron` | GitHub instance -> (account id on that instance -> internal identifier) |
+| `identities/gitea.ron`  | Gitea instance -> (account id on that instance -> internal identifier)  |
 
 Example (`gitea.ron`):
 
@@ -30,7 +30,7 @@ Example (`gitea.ron`):
 
 - An internal identifier is unique and **never reused**: it comes from the monotonic `next_id` counter, and nothing in this system deletes identities. No retention period or removal policy exists yet; none is implemented.
 - One internal identity may be linked to several external accounts, possibly on several forges.
-- `github.ron` only holds github.com accounts; other GitHub installations are refused because their ids would collide. Gitea ids are only meaningful **per instance**, hence the per-instance sections, keyed by the normalized instance URL (lowercase scheme and host, no default port, no trailing slash, https or loopback http only); a non-normalized key makes the registry invalid.
+- GitHub and Gitea account ids are only meaningful **per instance**. Both provider files therefore separate mappings by normalized instance URL (lowercase scheme and host, no default port, no trailing slash, https or loopback http only); a non-normalized key makes the registry invalid.
 - Handles are not durable identifiers and are never stored. No name, first name, e-mail address or handle is written in the registry.
 - There is one registry, not one per project.
 
@@ -69,7 +69,7 @@ Restrict who can read this repository: it contains the full mapping from forge a
 | `AUTOMATION_DATA_URL`    | `https://github.com`         |
 | `AUTOMATION_DATA_TOKEN`  | falls back to `APP_GH_TOKEN` |
 
-The repository does not need to be initialised: the first collection creates the branch and the three files.
+The central registry repository is currently GitHub-hosted. `AUTOMATION_DATA_URL` may select another GitHub instance, but its Git authentication follows the GitHub HTTPS convention. The repository does not need to be initialised: the first collection creates the branch and the three files.
 
 ## Migrating a project between forges
 

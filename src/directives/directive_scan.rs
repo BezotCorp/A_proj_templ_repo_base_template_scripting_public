@@ -1,16 +1,12 @@
 use crate::automation::AutomationContext;
-use crate::defaults::DIRECTIVE_EVENT_REGEX_ERROR;
-use crate::directives::AutomationKeywords;
-use crate::directives::DirectiveDecision;
-use crate::regex::{ISSUE_DIRECTIVE_EVENT_REGEX, SOURCE_BRANCH_REGEX};
-use regex::Regex;
+use crate::directives::{AutomationKeywords, DirectiveDecision, DirectiveEvent, IssueOutcomes};
+use crate::regex::{SOURCE_BRANCH_REGEX, compiled};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) struct DirectiveScan {
     explicit: BTreeMap<String, DirectiveDecision>,
     inferred: BTreeMap<String, DirectiveDecision>,
-    closing: BTreeSet<String>,
-    reopening: BTreeSet<String>,
+    outcomes: IssueOutcomes,
     source_branch_count: usize,
 }
 
@@ -32,10 +28,6 @@ impl DirectiveScan {
         let commit_messages = item.commit_messages();
         let body_and_commit_payload = format!("{}\n{}", item.body(), commit_messages);
         let payload = format!("{}\n{}", item.metadata().title(), body_and_commit_payload);
-        let event_regex = ISSUE_DIRECTIVE_EVENT_REGEX
-            .as_ref()
-            .map_err(|error| format!("{DIRECTIVE_EVENT_REGEX_ERROR}: {error}"))?;
-
         let explicit = AutomationKeywords::parse_directives(&payload)?
             .into_iter()
             .filter_map(|(issue, keyword)| {
@@ -43,98 +35,24 @@ impl DirectiveScan {
             })
             .collect::<BTreeMap<_, _>>();
 
-        let (closing, reopening) = Self::collect_events(event_regex, &payload);
-        let inferred = Self::collect_inferred_decisions(event_regex, &body_and_commit_payload);
+        let outcomes = IssueOutcomes::from_events(&DirectiveEvent::parse_all(&payload)?);
+        let inferred =
+            DirectiveDecision::infer(&DirectiveEvent::parse_all(&body_and_commit_payload)?);
 
         Ok(Self {
             explicit,
             inferred,
-            closing,
-            reopening,
+            outcomes,
             source_branch_count: Self::count_source_branches(&commit_messages)?,
         })
     }
 
     pub(crate) fn conflicting_issues(&self) -> Vec<String> {
-        self.closing
-            .intersection(&self.reopening)
-            .cloned()
-            .collect::<Vec<_>>()
-    }
-
-    fn collect_events(regex: &Regex, payload: &str) -> (BTreeSet<String>, BTreeSet<String>) {
-        let mut closing = BTreeSet::new();
-        let mut reopening = BTreeSet::new();
-
-        for capture in regex.captures_iter(payload) {
-            let action = capture
-                .get(1)
-                .map(|m| m.as_str().to_ascii_lowercase())
-                .unwrap_or_default();
-            let rejected = capture.get(2).is_some();
-            let issue = capture.get(3).map(|m| m.as_str()).unwrap_or_default();
-
-            if issue.is_empty() {
-                continue;
-            }
-
-            match AutomationKeywords::parse(&action) {
-                Some(action) if action.is_closing_action() && !rejected => {
-                    closing.insert(issue.to_string());
-                }
-                Some(action) if action.is_reopening_action() && !rejected => {
-                    reopening.insert(issue.to_string());
-                }
-                Some(AutomationKeywords::CancelCloses) => {
-                    closing.remove(issue);
-                }
-                _ => {}
-            }
-        }
-
-        (closing, reopening)
-    }
-
-    fn collect_inferred_decisions(
-        regex: &Regex,
-        payload: &str,
-    ) -> BTreeMap<String, DirectiveDecision> {
-        let mut inferred = BTreeMap::new();
-
-        for capture in regex.captures_iter(payload) {
-            let action = capture
-                .get(1)
-                .map(|m| m.as_str().to_ascii_lowercase())
-                .unwrap_or_default();
-            let issue = capture.get(3).map(|m| m.as_str()).unwrap_or_default();
-
-            if issue.is_empty() {
-                continue;
-            }
-
-            match AutomationKeywords::parse(&action) {
-                Some(action) if action.is_closing_action() => {
-                    inferred.insert(issue.to_string(), DirectiveDecision::Close);
-                }
-                Some(action) if action.is_reopening_action() => {
-                    inferred.insert(issue.to_string(), DirectiveDecision::Reopen);
-                }
-                Some(AutomationKeywords::CancelCloses)
-                    if inferred.get(issue) == Some(&DirectiveDecision::Close) =>
-                {
-                    inferred.remove(issue);
-                }
-                _ => {}
-            }
-        }
-
-        inferred
+        self.outcomes.conflicting()
     }
 
     fn count_source_branches(commit_messages: &str) -> Result<usize, String> {
-        let source_branch_regex = SOURCE_BRANCH_REGEX
-            .as_ref()
-            .map_err(|error| format!("Source branch regex failed: {error}"))?;
+        let source_branch_regex = compiled(&SOURCE_BRANCH_REGEX, "Source branch")?;
         let branches = source_branch_regex
             .captures_iter(commit_messages)
             .filter_map(|capture| capture.get(1))

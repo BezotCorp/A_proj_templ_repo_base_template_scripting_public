@@ -8,11 +8,8 @@ use serde::de::DeserializeOwned;
 use crate::constants::{
     PATH_COMMITS, PATH_ISSUES, PATH_LATEST, PATH_PRS, SCAN_PATHS, SCAN_SCHEMA_VERSION,
 };
-use crate::records::CommitRecord;
-use crate::records::IssueRecord;
-use crate::records::PullRequestRecord;
-use crate::scan::BranchHead;
-use crate::scan::LatestIndex;
+use crate::records::{CommitRecord, IssueRecord, PullRequestRecord};
+use crate::scan::{BranchHead, LatestIndex};
 use crate::storage::Snapshot;
 
 /// The consolidated data of one repository: what the RON files on `automation-branch` hold.

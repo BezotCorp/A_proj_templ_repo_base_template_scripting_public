@@ -4,139 +4,113 @@
 
 The `automation` command groups the reusable Rust subcommands used by template workflows.
 
-Typical execution pattern:
+Typical execution:
 
 ```bash
 cargo run -- automation <subcommand> [options]
 ```
 
-In downstream repositories, workflows usually invoke this from the checked-out central automation repository under `.automation`.
+In downstream repositories, workflows normally invoke it from the checked-out central automation repository under `.automation`.
 
-## Main Families
+## Data collection and identities
 
-### Data collection and identities
+### `scan`
 
-- `scan`: collects issues, pull requests and commits (incrementally after the first run) and publishes them on `automation-branch`; options `--full`, `--strict-identities`, `--forge`, `--forge-url`
-- `identity-link`: declares that an account of a forge is an existing internal identity (forge migrations)
+Collects issues, pull requests and commits and publishes consolidated RON data on `automation-branch`.
 
-Documented in [data_collection.md](../data_collection.md) and [identity_registry.md](../identity_registry.md). Primary modules: `src/repo_scanner.rs`, `src/identity_link.rs`.
+Relevant options include:
 
-The subcommands below that read scan data now read it from one revision of the repository's `automation-branch`, selected with `--repo`, `--forge` and `--forge-url`; `--worktree` no longer affects it.
+- `--full`
+- `--strict-identities`
+- `--forge`
+- `--forge-url`
 
-### Sync
+Implementation: [`src/automation/repo_scanner.rs`](../../src/automation/repo_scanner.rs).
 
-- `sync-branch`
-- `sync-pull-request`
-- `merge-sync-pull-request`
+See [data_collection.md](../data_collection.md).
 
-Used by the sync workflow to propagate `main` into `dev`.
+### `identity-link`
 
-Primary module:
+Administratively links an account from a forge instance to an existing internal identity.
 
-- [automation_sync.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/automation_sync.rs)
+Implementation: [`src/automation/identity_link.rs`](../../src/automation/identity_link.rs).
 
-### PR validation
+See [identity_registry.md](../identity_registry.md).
 
-- `resolve-workflow-run-pr`
-- `refresh-pr-validation`
+## PR body and directive automation
 
-Used to resolve workflow-run PR context and refresh the PR `Validation Gate` after later repository changes when that section needs to be recomputed.
+### `generate-pr-description`
 
-Primary modules:
+Generates the managed PR body and can write it back when requested.
 
-- [workflow_run_pr.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/workflow_run_pr.rs)
-- [pr_validation_refresh.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/pr_validation_refresh.rs)
+### `guard-pr-body-contract`
 
-### Issue lifecycle and guards
+Validates that the current PR body matches the generated contract.
 
-- `closure-hygiene`
-- `parent-guard`
-- `done-in-dev-status`
-- `reopen-on-dev`
-- `issue-parent-autolink`
+### `resolve-pr-body-context`
 
-These commands manage issue state, parent-child relations, and cross-workflow consistency.
+Resolves PR context and writes values consumed by GitHub Actions.
 
-Primary modules:
+These commands are implemented by [`src/automation/body_contract.rs`](../../src/automation/body_contract.rs).
 
-- [closure_hygiene.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/closure_hygiene.rs)
-- [parent_guard.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/parent_guard.rs)
-- [done_in_dev_status.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/done_in_dev_status.rs)
-- [issue_reopen_on_dev.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/issue_reopen_on_dev.rs)
-- [issue_parent_autolink.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/issue_parent_autolink.rs)
+### `directive-conflict-guard`
 
-### PR body and directive management
+Detects conflicting closure/reopen directives, updates the PR body when needed and maintains the corresponding GitHub comment.
 
-- `auto-add-closes`
-- `directive-conflict-guard`
-- `closure-neutralizer`
-- `closure-neutralizer-reevaluate`
-- `closure-neutralizer-skip-check`
-- `resolve-pr-body-context`
-- `generate-pr-description`
-- `guard-pr-body-contract`
+Implementation: [`src/automation/directive_conflict_guard.rs`](../../src/automation/directive_conflict_guard.rs).
 
-These commands manage PR body content, directive normalization, and contract enforcement.
+### `closure-neutralizer`
 
-For the `Validation Gate`, the current contract is:
+Neutralizes invalid closure directives for a pull request.
 
-- render `- No breaking change` when no breaking change is detected
-- render `- Breaking change` when breaking change analysis detects one
-- render a `Breaking scope` subsection when a breaking change is detected
-- include affected `crate(s)` when they can be inferred
-- include `source commit(s)` that triggered the breaking-change analysis
+### `closure-neutralizer-reevaluate`
 
-Primary support modules for that contract:
+Re-evaluates open pull requests after an issue changes.
 
-- [breaking_change_analysis.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/breaking_change_analysis.rs)
-- [validation_gate_status.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/validation_gate_status.rs)
+### `closure-neutralizer-skip-check`
 
-Primary modules:
+Determines whether a body change can skip re-evaluation.
 
-- [pr_auto_closes_enrichment.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/pr_auto_closes_enrichment.rs)
-- [pr_directive_conflict_guard.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/pr_directive_conflict_guard.rs)
-- [pr_closure_neutralizer.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/pr_closure_neutralizer.rs)
-- [pr_body_contract_sync.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/pr_body_contract_sync.rs)
+These commands are implemented by [`src/automation/closure_neutralizer.rs`](../../src/automation/closure_neutralizer.rs).
 
-### Formatting and integrity
+### `auto-add-closes`
 
-- `rustfmt-pr`
-- `markdownlint-pr`
-- `scripts-integrity`
-- `validate-main-pr-source`
-- `stable-deps-placeholder`
+Maintains the auto-managed issue-closure block in a pull request body.
 
-These commands support formatting automation, workflow integrity, and small policy gates.
+Implementation: [`src/automation/auto_add_closes.rs`](../../src/automation/auto_add_closes.rs).
 
-Primary modules:
+## Issue automation
 
-- [rustfmt_automation.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/rustfmt_automation.rs)
-- [markdownlint_automation.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/markdownlint_automation.rs)
-- [scripts_integrity.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/scripts_integrity.rs)
-- [main_pr_gate.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/main_pr_gate.rs)
-- [stable_deps_placeholder.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/stable_deps_placeholder.rs)
+### `reopen-on-dev`
 
-## Shared Infrastructure
+Reopens referenced issues when required for a pull request targeting the development branch and removes the configured completed-in-development label.
+
+Implementation: [`src/automation/issue_reopen_on_dev.rs`](../../src/automation/issue_reopen_on_dev.rs).
+
+## Shared infrastructure
 
 ### CLI routing
 
-- [automation_cli.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/cli/automation_cli.rs)
+[`src/cli/automation_cli.rs`](../../src/cli/automation_cli.rs) maps subcommand names to their command implementations.
 
-This file maps each subcommand name to its corresponding business module.
+### Forge access
 
-### GitHub and Git process helpers
+[`src/forges`](../../src/forges) contains forge selection, API transport and forge-specific behavior.
 
-- [github_cli.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/github_cli.rs)
-- [git_cli.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/git_cli.rs)
+The collection path supports GitHub and Gitea behind the common `Forge` interface.
 
-These modules keep raw process execution and command assembly out of the workflow-domain modules.
+GitHub-mutating commands use `GithubApi`, configured from the same `ForgeConfig` and shared HTTP transport as collection. A configured GitHub Enterprise API root is therefore not silently replaced with `api.github.com`, and comment lookup follows every pagination page before deciding to create a new comment.
 
-### Argument and reference helpers
+Those mutation commands remain explicitly GitHub-specific; they reject a Gitea configuration rather than accidentally sending requests to GitHub.
 
-- [command_args.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/command_args.rs)
-- [reference_input.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/reference_input.rs)
-- [reference_input_value.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/reference_input_value.rs)
-- [reference_kind.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/reference_kind.rs)
-- [reference_number.rs](/home/bezotremi/Projects/rust/organization-ai-projects/bezotem_platform/templates/repo_base_template_scripting/public/src/commands/reference_number.rs)
+### Scan data
 
-These modules normalize flags and reference parsing without leaking that parsing logic into every business module.
+Commands consuming collected repository state use `ScanLoader`.
+
+The loader reads one revision of `automation-branch` through the configured forge's Git remote and never reads scan data from the local working tree.
+
+### Git
+
+[`src/commands/git_cli.rs`](../../src/commands/git_cli.rs) is reserved for intentional working-tree Git operations.
+
+Data-branch reads and publication use [`src/storage`](../../src/storage) instead.

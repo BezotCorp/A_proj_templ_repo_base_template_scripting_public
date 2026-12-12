@@ -1,11 +1,9 @@
 use std::collections::BTreeSet;
 
-use crate::automation::AutomationContext;
-use crate::automation::Command;
-use crate::automation::CommandContext;
+use crate::automation::{AutomationContext, Command, CommandContext};
 use crate::constants::{FLAG_GH_LABEL, LABEL_DONE_IN_DEV, PATH_ISSUES};
 use crate::defaults::{DEFAULT_DEVELOPMENT_BRANCH, ISSUE_REOPEN_ON_DEV_HELP};
-use crate::regex::REOPEN_REF_REGEX;
+use crate::regex::{REOPEN_REF_REGEX, captured_numbers, compiled};
 
 pub(crate) struct IssueReopenOnDev<'a> {
     context: &'a CommandContext,
@@ -20,15 +18,9 @@ impl<'a> IssueReopenOnDev<'a> {
 impl IssueReopenOnDev<'_> {
     fn collect_reopen_refs(context: &AutomationContext) -> Result<BTreeSet<u64>, String> {
         let payload = context.item()?.payload();
-        let reopen_ref_regex = REOPEN_REF_REGEX
-            .as_ref()
-            .map_err(|error| format!("Reopen reference regex failed: {error}"))?;
+        let regex = compiled(&REOPEN_REF_REGEX, "Reopen reference")?;
 
-        Ok(reopen_ref_regex
-            .captures_iter(&payload)
-            .filter_map(|capture| capture.get(1))
-            .filter_map(|number| number.as_str().parse::<u64>().ok())
-            .collect())
+        Ok(captured_numbers(regex, &payload, 1))
     }
 }
 
@@ -53,6 +45,7 @@ impl Command for IssueReopenOnDev<'_> {
         }
 
         let reopen_refs = Self::collect_reopen_refs(&automation)?;
+        let github = self.context.github()?;
         let mut reopened = 0usize;
         let mut labels_removed = 0usize;
 
@@ -63,14 +56,12 @@ impl Command for IssueReopenOnDev<'_> {
             };
 
             if !issue.metadata().is_open() {
-                self.context.github().reopen_issue(&repo, issue_number)?;
+                github.reopen_issue(&repo, issue_number)?;
                 reopened += 1;
             }
 
             if issue.metadata().has_label(&label) {
-                self.context
-                    .github()
-                    .remove_issue_label(&repo, issue_number, &label)?;
+                github.remove_issue_label(&repo, issue_number, &label)?;
                 labels_removed += 1;
             }
         }

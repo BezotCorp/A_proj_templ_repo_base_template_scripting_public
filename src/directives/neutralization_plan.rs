@@ -9,7 +9,7 @@ use crate::defaults::{
 use crate::forges::GithubApi;
 use crate::records::IssueRecord;
 use crate::records::PullRequestRecord;
-use crate::regex::ISSUE_REF_REGEX;
+use crate::regex::{ISSUE_REF_REGEX, captured_numbers, compiled};
 
 pub(crate) struct NeutralizationPlan<'pr> {
     item: &'pr PullRequestRecord,
@@ -87,15 +87,9 @@ impl<'pr> NeutralizationPlan<'pr> {
     }
 
     fn extract_closing_refs(body: &str) -> Result<BTreeSet<u64>, String> {
-        let regex = ISSUE_REF_REGEX
-            .as_ref()
-            .map_err(|error| format!("Issue reference regex failed: {error}"))?;
+        let regex = compiled(&ISSUE_REF_REGEX, "Issue reference")?;
 
-        Ok(regex
-            .captures_iter(body)
-            .filter_map(|capture| capture.get(3))
-            .filter_map(|number| number.as_str().parse::<u64>().ok())
-            .collect())
+        Ok(captured_numbers(regex, body, 3))
     }
 
     fn mark_closure_rejected(body: &str, issue_number: u64) -> Result<String, String> {

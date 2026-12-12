@@ -1,7 +1,7 @@
-use crate::constants::PATH_COMMITS;
-use crate::records::CommitRecord;
-use crate::records::IssuePrMetadata;
 use serde::{Deserialize, Serialize};
+
+use crate::constants::PATH_COMMITS;
+use crate::records::{CommitRecord, IssuePrMetadata};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct LatestEntry {

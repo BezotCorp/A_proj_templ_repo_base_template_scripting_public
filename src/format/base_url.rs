@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::constants::GITHUB_URL;
+use crate::constants::GITHUB_WEB_URL;
 
 /// A validated, normalized base URL of a forge or git host.
 ///
@@ -57,7 +57,7 @@ impl BaseUrl {
     }
 
     pub(crate) fn is_github_dot_com(&self) -> bool {
-        self.0 == GITHUB_URL
+        self.0 == GITHUB_WEB_URL
     }
 
     fn split_host_port(authority: &str) -> Option<(&str, Option<u16>)> {

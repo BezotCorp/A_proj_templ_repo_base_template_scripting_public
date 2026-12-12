@@ -1,22 +1,23 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 
-/// A remote Git repository and the credentials used to reach it.
+/// A remote Git repository and the authorization header used to reach it.
 ///
-/// Credentials are passed to Git through its environment, never on the command line.
+/// The caller chooses the forge-specific credentials. `GitStore` only transports
+/// the resulting header to the exact remote URL.
 #[derive(Clone)]
 pub(crate) struct GitRemote {
     url: String,
-    username: String,
-    token: String,
+    authorization_header: String,
 }
 
 impl GitRemote {
-    pub(crate) fn new(url: String, username: &str, token: &str) -> Self {
+    pub(crate) fn basic(url: String, username: &str, password: &str) -> Self {
+        let credentials = STANDARD.encode(format!("{username}:{password}"));
+
         Self {
             url,
-            username: username.to_string(),
-            token: token.to_string(),
+            authorization_header: format!("Authorization: Basic {credentials}"),
         }
     }
 
@@ -24,8 +25,7 @@ impl GitRemote {
         &self.url
     }
 
-    pub(crate) fn authorization_header(&self) -> String {
-        let credentials = STANDARD.encode(format!("{}:{}", self.username, self.token));
-        format!("Authorization: Basic {credentials}")
+    pub(crate) fn authorization_header(&self) -> &str {
+        &self.authorization_header
     }
 }

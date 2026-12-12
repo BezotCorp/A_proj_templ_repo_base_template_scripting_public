@@ -3,12 +3,13 @@ use crate::forges::RawPullRequest;
 use crate::identity::ResolvedIdentities;
 use crate::records::CommitRecord;
 use crate::records::IssuePrMetadata;
+use crate::regex::{LazyRegex, captured_numbers, compiled};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
-static PART_OF_REF_REGEX: LazyLock<Result<Regex, regex::Error>> =
+static PART_OF_REF_REGEX: LazyRegex =
     LazyLock::new(|| Regex::new(r"(?i)\bpart\s+of\b[^#\r\n]*#([0-9]+)"));
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -131,22 +132,13 @@ impl PullRequestRecord {
         raw: &RawPullRequest,
         commits: &[CommitRecord],
     ) -> Result<Vec<String>, String> {
-        let regex = PART_OF_REF_REGEX
-            .as_ref()
-            .map_err(|error| format!("Invalid Part of reference regex: {error}"))?;
+        let regex = compiled(&PART_OF_REF_REGEX, "Part of reference")?;
 
-        let mut references = BTreeSet::new();
-
-        for text in std::iter::once(raw.meta().title())
+        let references = std::iter::once(raw.meta().title())
             .chain(std::iter::once(raw.body()))
             .chain(commits.iter().map(CommitRecord::message))
-        {
-            for captures in regex.captures_iter(text) {
-                if let Some(number) = captures.get(1) {
-                    references.insert(number.as_str().to_string());
-                }
-            }
-        }
+            .flat_map(|text| captured_numbers(regex, text, 1))
+            .collect::<BTreeSet<_>>();
 
         Ok(references
             .into_iter()

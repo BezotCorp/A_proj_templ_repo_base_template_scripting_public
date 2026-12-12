@@ -1,10 +1,9 @@
 use crate::cli::CommandArgs;
 use crate::commands::GitCli;
-use crate::forges::GithubApi;
+use crate::forges::{ForgeConfig, GithubApi};
 
 pub(crate) struct CommandContext {
     args: CommandArgs,
-    github: GithubApi,
     git: GitCli,
 }
 
@@ -12,7 +11,6 @@ impl CommandContext {
     pub(crate) fn new(args: CommandArgs) -> Self {
         Self {
             args,
-            github: GithubApi::new(),
             git: GitCli::new(),
         }
     }
@@ -25,7 +23,8 @@ impl CommandContext {
         &self.git
     }
 
-    pub(crate) fn github(&self) -> &GithubApi {
-        &self.github
+    pub(crate) fn github(&self) -> Result<GithubApi, String> {
+        let config = ForgeConfig::from_args(&self.args)?;
+        GithubApi::new(&config)
     }
 }

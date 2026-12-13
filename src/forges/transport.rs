@@ -9,8 +9,8 @@ use reqwest::{Method, StatusCode};
 use serde_json::Value;
 
 use crate::constants::{
-    GITHUB_RATE_REMAINING_HEADER, GITHUB_RETRY_AFTER_HEADER, GITHUB_UNREADABLE_BODY,
-    HTTP_BASE_DELAY_MS, HTTP_MAX_ATTEMPTS, HTTP_RATE_LIMIT_RESET_HEADER,
+    HTTP_BASE_DELAY_MS, HTTP_MAX_ATTEMPTS, HTTP_RATE_LIMIT_REMAINING_HEADER,
+    HTTP_RATE_LIMIT_RESET_HEADER, HTTP_RETRY_AFTER_HEADER, HTTP_UNREADABLE_BODY,
 };
 use crate::forges::{ForgeError, RateLimitRule};
 use crate::format::Url;
@@ -143,7 +143,7 @@ impl Transport {
 
         let message = response
             .text()
-            .unwrap_or_else(|_| GITHUB_UNREADABLE_BODY.to_string());
+            .unwrap_or_else(|_| HTTP_UNREADABLE_BODY.to_string());
 
         Err(ForgeError::Api {
             status: status.as_u16(),
@@ -186,7 +186,7 @@ impl Transport {
             if !status.is_success() {
                 let message = response
                     .text()
-                    .unwrap_or_else(|_| GITHUB_UNREADABLE_BODY.to_string());
+                    .unwrap_or_else(|_| HTTP_UNREADABLE_BODY.to_string());
 
                 return Err(ForgeError::Api {
                     status: status.as_u16(),
@@ -208,11 +208,11 @@ impl Transport {
     fn retry_delay(response: &Response, attempt: u32) -> Duration {
         let headers = response.headers();
 
-        if let Some(seconds) = Self::header_u64(headers, GITHUB_RETRY_AFTER_HEADER) {
+        if let Some(seconds) = Self::header_u64(headers, HTTP_RETRY_AFTER_HEADER) {
             return Duration::from_secs(seconds);
         }
 
-        if Self::header_u64(headers, GITHUB_RATE_REMAINING_HEADER) == Some(0)
+        if Self::header_u64(headers, HTTP_RATE_LIMIT_REMAINING_HEADER) == Some(0)
             && let Some(reset) = Self::header_u64(headers, HTTP_RATE_LIMIT_RESET_HEADER)
             && let Ok(now) = SystemTime::now().duration_since(UNIX_EPOCH)
         {

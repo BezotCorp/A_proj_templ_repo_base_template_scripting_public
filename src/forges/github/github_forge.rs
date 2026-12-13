@@ -7,7 +7,7 @@ use serde_json::Value;
 use crate::constants::{
     GITHUB_ACCEPT, GITHUB_API_VERSION, GITHUB_API_VERSION_HEADER, GITHUB_AUTH_SCHEME,
     GITHUB_GHOST_ID, GITHUB_GHOST_LOGIN, GITHUB_GIT_BASIC_AUTH_USER, GITHUB_PR_COMMITS_LIMIT,
-    GITHUB_RATE_REMAINING_HEADER, GITHUB_RETRY_AFTER_HEADER, GITHUB_SCANNER_USER_AGENT,
+    GITHUB_SCANNER_USER_AGENT, HTTP_RATE_LIMIT_REMAINING_HEADER, HTTP_RETRY_AFTER_HEADER,
 };
 use crate::defaults::DEFAULT_PER_PAGE;
 use crate::forges::{
@@ -57,8 +57,8 @@ impl GithubForge {
     pub(crate) fn is_rate_limited(status: StatusCode, headers: &HeaderMap) -> bool {
         status == StatusCode::TOO_MANY_REQUESTS
             || (status == StatusCode::FORBIDDEN
-                && (Transport::header_u64(headers, GITHUB_RATE_REMAINING_HEADER) == Some(0)
-                    || headers.contains_key(GITHUB_RETRY_AFTER_HEADER)))
+                && (Transport::header_u64(headers, HTTP_RATE_LIMIT_REMAINING_HEADER) == Some(0)
+                    || headers.contains_key(HTTP_RETRY_AFTER_HEADER)))
     }
 
     fn user(value: &Value) -> Result<Option<ExternalUserId>, ForgeError> {

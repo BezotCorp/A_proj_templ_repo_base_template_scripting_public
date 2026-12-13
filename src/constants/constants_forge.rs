@@ -28,7 +28,10 @@ pub(crate) const DEFAULT_DATA_BRANCH: &str = "main";
 // HTTP transport.
 pub(crate) const HTTP_MAX_ATTEMPTS: u32 = 5;
 pub(crate) const HTTP_BASE_DELAY_MS: u64 = 1_000;
+pub(crate) const HTTP_RATE_LIMIT_REMAINING_HEADER: &str = "X-RateLimit-Remaining";
 pub(crate) const HTTP_RATE_LIMIT_RESET_HEADER: &str = "X-RateLimit-Reset";
+pub(crate) const HTTP_RETRY_AFTER_HEADER: &str = "Retry-After";
+pub(crate) const HTTP_UNREADABLE_BODY: &str = "(unreadable body)";
 pub(crate) const FORGE_STATE_OPEN: &str = "open";
 pub(crate) const FORGE_PULL_STATE_ALL: &str = "all";
 pub(crate) const FORGE_PULL_STATE_OPEN: &str = "open";

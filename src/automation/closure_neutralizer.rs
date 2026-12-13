@@ -95,9 +95,11 @@ impl ClosureNeutralizer<'_> {
     fn references_issue_in_closure_line(body: &str, issue: &str) -> Result<bool, String> {
         let pattern = compiled(&CLOSURE_REFERENCE_REGEX, "Closure reference")?;
 
-        Ok(pattern
-            .captures_iter(body)
-            .any(|captures| captures[1].starts_with(issue)))
+        Ok(pattern.captures_iter(body).any(|captures| {
+            captures
+                .get(1)
+                .is_some_and(|reference| reference.as_str() == issue)
+        }))
     }
 
     fn normalize_skip_body(body: &str) -> Result<String, String> {

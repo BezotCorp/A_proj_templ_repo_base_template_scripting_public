@@ -1,11 +1,17 @@
-use serde_json::json;
+use std::sync::OnceLock;
+
+use serde_json::{Value, json};
 
 use crate::constants::{GITHUB_API_USER_AGENT, GITHUB_STATE_OPEN};
 use crate::defaults::DEFAULT_PER_PAGE;
-use crate::forges::{ForgeConfig, ForgeKind, GithubForge, IssueComment, Transport};
+use crate::forges::github::GithubCommentIdentity;
+use crate::forges::{
+    ForgeConfig, ForgeError, ForgeKind, GithubForge, IssueComment, ManagedCommentClient, Transport,
+};
 
 pub(crate) struct GithubApi {
     transport: Transport,
+    comment_identity: OnceLock<GithubCommentIdentity>,
 }
 
 impl GithubApi {
@@ -23,7 +29,10 @@ impl GithubApi {
         let transport = Transport::new(headers, config.api_url(), GithubForge::is_rate_limited)
             .map_err(|error| format!("Failed to initialize GitHub API transport: {error}"))?;
 
-        Ok(Self { transport })
+        Ok(Self {
+            transport,
+            comment_identity: OnceLock::new(),
+        })
     }
 
     pub(crate) fn update_pull_request_body(
@@ -47,31 +56,9 @@ impl GithubApi {
         marker: &str,
         body: &str,
     ) -> Result<(), String> {
-        let existing = self
-            .read_issue_comments(repo, issue_number)?
-            .into_iter()
-            .find(|comment| comment.contains_marker(marker));
-
-        if let Some(comment) = existing {
-            if comment.body() == body {
-                return Ok(());
-            }
-
-            return self
-                .transport
-                .patch(
-                    &format!("repos/{repo}/issues/comments/{}", comment.id()),
-                    &json!({ "body": body }),
-                )
-                .map_err(|error| format!("Failed to update PR #{issue_number} comment: {error}"));
-        }
-
-        self.transport
-            .post(
-                &format!("repos/{repo}/issues/{issue_number}/comments"),
-                &json!({ "body": body }),
-            )
-            .map_err(|error| format!("Failed to create PR #{issue_number} comment: {error}"))
+        IssueComment::synchronize(self, repo, issue_number, marker, body).map_err(|error| {
+            format!("Failed to synchronize GitHub comment on #{issue_number}: {error}")
+        })
     }
 
     pub(crate) fn reopen_issue(&self, repo: &str, issue_number: u64) -> Result<(), String> {
@@ -97,22 +84,33 @@ impl GithubApi {
             ))
             .map_err(|error| format!("Failed to remove label from issue #{issue_number}: {error}"))
     }
+}
 
-    fn read_issue_comments(
-        &self,
-        repo: &str,
-        issue_number: u64,
-    ) -> Result<Vec<IssueComment>, String> {
-        self.transport
-            .all(&format!(
-                "repos/{repo}/issues/{issue_number}/comments?per_page={DEFAULT_PER_PAGE}"
-            ))
-            .map_err(|error| format!("Failed to list PR #{issue_number} comments: {error}"))?
-            .into_iter()
-            .map(|value| {
-                serde_json::from_value::<IssueComment>(value)
-                    .map_err(|error| format!("Failed to parse PR #{issue_number} comment: {error}"))
-            })
-            .collect()
+impl ManagedCommentClient for GithubApi {
+    fn comment_transport(&self) -> &Transport {
+        &self.transport
+    }
+
+    fn comment_listing(&self, repo: &str, number: u64) -> String {
+        format!("repos/{repo}/issues/{number}/comments?per_page={DEFAULT_PER_PAGE}")
+    }
+
+    fn owns_comment(&self, author: &Value) -> Result<bool, ForgeError> {
+        let id = author
+            .get("id")
+            .and_then(Value::as_u64)
+            .filter(|id| *id > 0)
+            .ok_or_else(|| ForgeError::malformed("GitHub comment author without a positive id"))?;
+
+        let identity = match self.comment_identity.get() {
+            Some(identity) => identity,
+            None => {
+                let identity = GithubCommentIdentity::resolve(&self.transport)?;
+
+                self.comment_identity.get_or_init(|| identity)
+            }
+        };
+
+        Ok(identity.matches(id, author.get("type").and_then(Value::as_str)))
     }
 }

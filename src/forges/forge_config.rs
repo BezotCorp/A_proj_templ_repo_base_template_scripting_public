@@ -1,8 +1,9 @@
 use std::env;
 
+use crate::actions::ActionExecutor;
 use crate::cli::CommandArgs;
 use crate::constants::{ENV_FORGE, ENV_FORGE_URL, FLAG_FORGE, FLAG_FORGE_URL};
-use crate::forges::{Forge, ForgeError, ForgeKind, GiteaForge, GithubForge};
+use crate::forges::{Forge, ForgeError, ForgeKind, GiteaForge, GithubApi, GithubForge};
 use crate::format::BaseUrl;
 
 /// Which forge hosts the project being collected, where, and how to authenticate.
@@ -19,6 +20,19 @@ impl ForgeConfig {
             ForgeKind::Github => Box::new(GithubForge::new(self)?),
             ForgeKind::Gitea => Box::new(GiteaForge::new(self)?),
         })
+    }
+
+    /// Select the mutation executor for the configured forge.
+    pub(crate) fn action_executor(&self) -> Result<Box<dyn ActionExecutor>, String> {
+        match self.kind() {
+            ForgeKind::Github => Ok(Box::new(GithubApi::new(self)?)),
+            ForgeKind::Gitea => {
+                let forge = GiteaForge::new(self)
+                    .map_err(|error| format!("Failed to initialize Gitea: {error}"))?;
+
+                Ok(Box::new(forge))
+            }
+        }
     }
 
     /// Resolve the configuration from `--forge`/`--forge-url` or
@@ -73,3 +87,6 @@ impl ForgeConfig {
             .filter(|value| !value.trim().is_empty())
     }
 }
+
+#[cfg(test)]
+mod tests;

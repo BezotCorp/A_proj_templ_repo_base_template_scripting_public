@@ -1,8 +1,11 @@
 use crate::actions::{Action, ActionExecutor};
-use crate::forges::GithubApi;
+use crate::forges::{GithubApi, RepoPath};
 
 impl ActionExecutor for GithubApi {
     fn execute(&self, repo: &str, action: &Action) -> Result<(), String> {
+        let repo = RepoPath::parse(repo).map_err(|error| error.to_string())?;
+        let repo = repo.as_str();
+
         match action {
             Action::UpdatePullRequestBody { number, body } => {
                 self.update_pull_request_body(repo, *number, body)

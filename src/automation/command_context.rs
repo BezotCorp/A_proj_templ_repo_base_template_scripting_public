@@ -1,7 +1,7 @@
 use crate::actions::{ActionPlan, ActionReport};
 use crate::cli::CommandArgs;
 use crate::commands::GitCli;
-use crate::forges::{ForgeConfig, GithubApi};
+use crate::forges::ForgeConfig;
 
 pub(crate) struct CommandContext {
     args: CommandArgs,
@@ -30,8 +30,8 @@ impl CommandContext {
         }
 
         let config = ForgeConfig::from_args(&self.args)?;
-        let executor = GithubApi::new(&config)?;
+        let executor = config.action_executor()?;
 
-        plan.apply(&executor, repo)
+        plan.apply(executor.as_ref(), repo)
     }
 }

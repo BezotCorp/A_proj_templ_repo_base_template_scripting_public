@@ -1,4 +1,7 @@
+mod action_executor;
+
 use std::ops::ControlFlow;
+use std::sync::OnceLock;
 
 use reqwest::StatusCode;
 use reqwest::header::{self, HeaderMap, HeaderValue};
@@ -18,6 +21,7 @@ use crate::storage::GitRemote;
 pub(crate) struct GiteaForge {
     transport: Transport,
     access: ForgeAccess,
+    authenticated_user_id: OnceLock<u64>,
 }
 
 impl GiteaForge {
@@ -36,6 +40,7 @@ impl GiteaForge {
         Ok(Self {
             transport: Transport::new(headers, config.api_url(), Self::is_rate_limited)?,
             access: ForgeAccess::new(config.web_url().clone(), config.token()),
+            authenticated_user_id: OnceLock::new(),
         })
     }
 

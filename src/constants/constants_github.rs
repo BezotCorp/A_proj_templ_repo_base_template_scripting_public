@@ -21,3 +21,4 @@ pub(crate) const GITHUB_OUTPUT_BASE_REF: &str = "base_ref";
 pub(crate) const GITHUB_OUTPUT_HEAD_REF: &str = "head_ref";
 pub(crate) const GITHUB_API_USER_AGENT: &str = "repo-base-template-scripting";
 pub(crate) const GITHUB_SCANNER_USER_AGENT: &str = "github-scanner";
+pub(crate) const GITHUB_ENV_AUTOMATION_BOT_ID: &str = "AUTOMATION_GITHUB_BOT_ID";

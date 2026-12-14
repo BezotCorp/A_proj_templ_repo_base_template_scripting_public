@@ -1,6 +1,10 @@
 /// A repository mutation requested by an automation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Action {
+    MergePullRequest {
+        number: u64,
+        expected_head: String,
+    },
     CreatePullRequest {
         title: String,
         base: String,

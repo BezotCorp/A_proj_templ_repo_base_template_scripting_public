@@ -16,6 +16,12 @@ impl ActionExecutor for GiteaForge {
         let repo = repo.as_str();
 
         match action {
+            Action::MergePullRequest {
+                number,
+                expected_head,
+            } => {
+                return self.merge_pull_request(repo, *number, expected_head);
+            }
             Action::CreatePullRequest {
                 title,
                 base,
@@ -89,6 +95,86 @@ impl ActionExecutor for GiteaForge {
 }
 
 impl GiteaForge {
+    fn merge_pull_request(
+        &self,
+        repo: &str,
+        number: u64,
+        expected_head: &str,
+    ) -> Result<ActionOutcome, String> {
+        let path = format!("repos/{repo}/pulls/{number}");
+
+        let current = self
+            .transport
+            .get(&path)
+            .map_err(|error| format!("Failed to inspect Gitea PR #{number}: {error}"))?;
+
+        if current.pointer("/head/sha").and_then(Value::as_str) != Some(expected_head) {
+            return Err(format!("Gitea PR #{number} head changed."));
+        }
+
+        if current.get("merged").and_then(Value::as_bool) == Some(true) {
+            return Ok(ActionOutcome::PullRequestMerged);
+        }
+
+        if current.get("state").and_then(Value::as_str) != Some("open") {
+            return Err(format!("Gitea PR #{number} is not open."));
+        }
+
+        if current.get("draft").and_then(Value::as_bool) == Some(true) {
+            return Err(format!("Gitea PR #{number} is a draft."));
+        }
+
+        if current.get("mergeable").and_then(Value::as_bool) == Some(false) {
+            return Err(format!("Gitea PR #{number} has merge conflicts."));
+        }
+
+        if current
+            .get("merge_scheduled")
+            .and_then(Value::as_str)
+            .is_some_and(|value| !value.is_empty())
+        {
+            return Ok(ActionOutcome::PullRequestMergeScheduled);
+        }
+
+        self.transport
+            .post(
+                &format!("{path}/merge"),
+                &json!({
+                    "Do": "merge",
+                    "head_commit_id": expected_head,
+                    "merge_when_checks_succeed": true,
+                    "delete_branch_after_merge": false,
+                    "force_merge": false
+                }),
+            )
+            .map_err(|error| format!("Failed to request merge of Gitea PR #{number}: {error}"))?;
+
+        let refreshed = self
+            .transport
+            .get(&path)
+            .map_err(|error| format!("Failed to verify Gitea PR #{number} merge: {error}"))?;
+
+        if refreshed.pointer("/head/sha").and_then(Value::as_str) != Some(expected_head) {
+            return Err(format!("Gitea PR #{number} head changed during merge."));
+        }
+
+        if refreshed.get("merged").and_then(Value::as_bool) == Some(true) {
+            return Ok(ActionOutcome::PullRequestMerged);
+        }
+
+        if refreshed.get("state").and_then(Value::as_str) == Some("open")
+            && refreshed.get("merge_scheduled").is_some_and(|value| {
+                value.as_bool() == Some(true) || value.as_str().is_some_and(|text| !text.is_empty())
+            })
+        {
+            return Ok(ActionOutcome::PullRequestMergeScheduled);
+        }
+
+        Err(format!(
+            "Gitea accepted the request but did not confirm a merge or scheduled merge for PR #{number}."
+        ))
+    }
+
     fn authenticated_account_id(&self) -> Result<u64, ForgeError> {
         if let Some(id) = self.authenticated_user_id.get() {
             return Ok(*id);

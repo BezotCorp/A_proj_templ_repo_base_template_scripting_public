@@ -38,3 +38,4 @@ pub(crate) const FLAG_INTERNAL_ID: &str = "--internal-id";
 pub(crate) const FLAG_EXTERNAL_ID: &str = "--external-id";
 pub(crate) const FLAG_LOGIN: &str = "--login";
 pub(crate) const FLAG_EVENT_PATH: &str = "--event-path";
+pub(crate) const FLAG_HEAD_REF: &str = "--head-ref";

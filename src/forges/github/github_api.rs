@@ -2,6 +2,7 @@ use std::sync::OnceLock;
 
 use serde_json::{Value, json};
 
+use crate::actions::ActionOutcome;
 use crate::constants::{GITHUB_API_USER_AGENT, GITHUB_STATE_OPEN};
 use crate::defaults::DEFAULT_PER_PAGE;
 use crate::forges::CreatedPullRequest;
@@ -34,6 +35,111 @@ impl GithubApi {
             transport,
             comment_identity: OnceLock::new(),
         })
+    }
+
+    pub(crate) fn merge_pull_request(
+        &self,
+        repo: &str,
+        number: u64,
+        expected_head: &str,
+    ) -> Result<ActionOutcome, String> {
+        let path = format!("repos/{repo}/pulls/{number}");
+
+        let pull = self
+            .transport
+            .get(&path)
+            .map_err(|error| format!("Failed to inspect GitHub PR #{number}: {error}"))?;
+
+        let head = pull
+            .pointer("/head/sha")
+            .and_then(Value::as_str)
+            .ok_or_else(|| format!("GitHub PR #{number} has no head SHA."))?;
+
+        if head != expected_head {
+            return Err(format!("GitHub PR #{number} head changed."));
+        }
+
+        if pull.get("merged").and_then(Value::as_bool) == Some(true) {
+            return Ok(ActionOutcome::PullRequestMerged);
+        }
+
+        if pull.get("state").and_then(Value::as_str) != Some("open") {
+            return Err(format!("GitHub PR #{number} is not open."));
+        }
+
+        if pull.get("draft").and_then(Value::as_bool) == Some(true) {
+            return Err(format!("GitHub PR #{number} is a draft."));
+        }
+
+        if pull.get("mergeable").and_then(Value::as_bool) == Some(false) {
+            return Err(format!("GitHub PR #{number} has merge conflicts."));
+        }
+
+        if pull.get("auto_merge").is_some_and(|value| !value.is_null()) {
+            return Ok(ActionOutcome::PullRequestMergeScheduled);
+        }
+
+        let status = pull
+            .get("mergeable_state")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown");
+
+        if status == "clean" && pull.get("mergeable").and_then(Value::as_bool) == Some(true) {
+            let response = self
+                .transport
+                .put_json(
+                    &format!("{path}/merge"),
+                    &json!({
+                        "sha": expected_head,
+                        "merge_method": "merge",
+                    }),
+                )
+                .map_err(|error| format!("Failed to merge GitHub PR #{number}: {error}"))?;
+
+            if response.get("merged").and_then(Value::as_bool) != Some(true) {
+                return Err(format!("GitHub did not confirm the merge of PR #{number}."));
+            }
+
+            return Ok(ActionOutcome::PullRequestMerged);
+        }
+
+        let node_id = pull
+            .get("node_id")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| format!("GitHub PR #{number} has no node identifier."))?;
+
+        let response = self
+            .transport
+            .post_graphql(&json!({
+                "query": "mutation EnableAutoMerge($input: EnablePullRequestAutoMergeInput!) { enablePullRequestAutoMerge(input: $input) { pullRequest { id autoMergeRequest { mergeMethod } } } }",
+                "variables": {
+                    "input": {
+                        "pullRequestId": node_id,
+                        "expectedHeadOid": expected_head,
+                        "mergeMethod": "MERGE"
+                    }
+                }
+            }))
+            .map_err(|error| {
+                format!("Failed to enable auto-merge for GitHub PR #{number}: {error}")
+            })?;
+
+        let returned_id = response
+            .pointer("/data/enablePullRequestAutoMerge/pullRequest/id")
+            .and_then(Value::as_str);
+
+        let method = response
+            .pointer("/data/enablePullRequestAutoMerge/pullRequest/autoMergeRequest/mergeMethod")
+            .and_then(Value::as_str);
+
+        if returned_id != Some(node_id) || method != Some("MERGE") {
+            return Err(format!(
+                "GitHub did not confirm auto-merge for PR #{number}."
+            ));
+        }
+
+        Ok(ActionOutcome::PullRequestMergeScheduled)
     }
 
     pub(crate) fn create_pull_request(

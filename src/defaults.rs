@@ -160,3 +160,24 @@ pub(crate) const CREATE_PULL_REQUEST: &str = "create-pull-request";
 pub(crate) const CREATE_PULL_REQUEST_HELP: &str = "Usage: automation create-pull-request --title <title> --base <branch> --head <branch> [--repo <owner/repo>] [--worktree <path>]";
 
 pub(crate) const AUTOMATED_PULL_REQUEST_LABEL: &str = "pull-request";
+
+pub(crate) const SYNC_BRANCH: &str = "sync-branch";
+pub(crate) const SYNC_PULL_REQUEST: &str = "sync-pull-request";
+pub(crate) const VALIDATE_MAIN_PR_SOURCE: &str = "validate-main-pr-source";
+
+pub(crate) const SYNC_AUTOMATION_LABEL: &str = "automation";
+pub(crate) const HOTFIX_BRANCH_PREFIX: &str = "hotfix/";
+
+pub(crate) const SYNC_BRANCH_HELP: &str = "Usage: automation sync-branch [--repo <owner/repo>] [--source-branch <branch>] [--target-branch <branch>] [--sync-branch <branch>]";
+
+pub(crate) const SYNC_PULL_REQUEST_HELP: &str = "Usage: automation sync-pull-request [--repo <owner/repo>] [--source-branch <branch>] [--target-branch <branch>] [--sync-branch <branch>] [--worktree <path>]";
+
+pub(crate) const VALIDATE_MAIN_PR_SOURCE_HELP: &str =
+    "Usage: automation validate-main-pr-source --head-ref <branch>";
+
+pub(crate) const SYNC: &str = "sync";
+pub(crate) const MERGE_SYNC_PULL_REQUEST: &str = "merge-sync-pull-request";
+
+pub(crate) const SYNC_HELP: &str = "Usage: automation sync [--repo <owner/repo>] [--source-branch <branch>] [--target-branch <branch>] [--sync-branch <branch>] [--worktree <path>]";
+
+pub(crate) const MERGE_SYNC_PULL_REQUEST_HELP: &str = "Usage: automation merge-sync-pull-request [--repo <owner/repo>] [--pr-number <number>] [--source-branch <branch>] [--target-branch <branch>] [--sync-branch <branch>]";

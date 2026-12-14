@@ -111,6 +111,40 @@ impl Transport {
             .map_err(ForgeError::InvalidJson)
     }
 
+    pub(crate) fn put_json(&self, path: &str, body: &Value) -> Result<Value, ForgeError> {
+        self.mutate(Method::PUT, path, Some(body), false)?
+            .json::<Value>()
+            .map_err(ForgeError::InvalidJson)
+    }
+
+    pub(crate) fn post_graphql(&self, body: &Value) -> Result<Value, ForgeError> {
+        let endpoint = if let Some(base) = self.api_base.strip_suffix("/api/v3") {
+            format!("{base}/api/graphql")
+        } else {
+            format!("{}/graphql", self.api_base)
+        };
+
+        if !self.same_origin(&endpoint) {
+            return Err(ForgeError::malformed("Invalid GraphQL endpoint origin"));
+        }
+
+        let response = self
+            .mutate_url(Method::POST, &endpoint, Some(body), false)?
+            .json::<Value>()
+            .map_err(ForgeError::InvalidJson)?;
+
+        if let Some(errors) = response.get("errors")
+            && !errors.is_null()
+            && !errors.as_array().is_some_and(Vec::is_empty)
+        {
+            return Err(ForgeError::malformed(format!(
+                "GraphQL operation failed: {errors}"
+            )));
+        }
+
+        Ok(response)
+    }
+
     pub(crate) fn patch(&self, path: &str, body: &Value) -> Result<(), ForgeError> {
         self.mutate(Method::PATCH, path, Some(body), false)
             .map(|_| ())
@@ -137,7 +171,18 @@ impl Transport {
         allow_not_found: bool,
     ) -> Result<Response, ForgeError> {
         let url = self.url(path);
-        let mut request = self.client.request(method, &url);
+
+        self.mutate_url(method, &url, body, allow_not_found)
+    }
+
+    fn mutate_url(
+        &self,
+        method: Method,
+        url: &str,
+        body: Option<&Value>,
+        allow_not_found: bool,
+    ) -> Result<Response, ForgeError> {
+        let mut request = self.client.request(method, url);
 
         if let Some(body) = body {
             request = request.json(body);

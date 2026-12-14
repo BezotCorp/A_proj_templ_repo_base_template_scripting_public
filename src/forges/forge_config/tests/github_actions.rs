@@ -600,3 +600,151 @@ fn rejects_creation_response_with_zero_number() -> Result<(), String> {
 
     server.finish()
 }
+
+#[test]
+fn merges_clean_pull_request_with_expected_revision() -> Result<(), String> {
+    let sha = "a".repeat(40);
+
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![
+            HttpExchange::get(
+                "/api/v3/repos/owner/project/pulls/42",
+                json!({
+                    "state": "open",
+                    "merged": false,
+                    "draft": false,
+                    "mergeable": true,
+                    "mergeable_state": "clean",
+                    "head": { "sha": sha }
+                }),
+            ),
+            HttpExchange::mutation(
+                "PUT",
+                "/api/v3/repos/owner/project/pulls/42/merge",
+                Some(json!({
+                    "sha": sha,
+                    "merge_method": "merge"
+                })),
+            )
+            .with_response(json!({ "merged": true })),
+        ],
+    )?;
+
+    let mut plan = ActionPlan::new();
+
+    plan.merge_pull_request(42, &sha)?;
+
+    let executor = executor(&server)?;
+    let report = plan.apply(executor.as_ref(), REPO)?;
+
+    assert_eq!(report.merged_pull_requests(), &[42]);
+
+    server.finish()
+}
+
+#[test]
+fn rejects_changed_pull_request_head_before_merge() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![HttpExchange::get(
+            "/api/v3/repos/owner/project/pulls/42",
+            json!({
+                "state": "open",
+                "head": { "sha": "b".repeat(40) }
+            }),
+        )],
+    )?;
+
+    let mut plan = ActionPlan::new();
+
+    plan.merge_pull_request(42, &"a".repeat(40))?;
+
+    let executor = executor(&server)?;
+
+    assert!(plan.apply(executor.as_ref(), REPO).is_err());
+
+    server.finish()
+}
+
+#[test]
+fn rejects_draft_pull_request_merge() -> Result<(), String> {
+    let sha = "a".repeat(40);
+
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![HttpExchange::get(
+            "/api/v3/repos/owner/project/pulls/42",
+            json!({
+                "state": "open",
+                "draft": true,
+                "head": { "sha": sha }
+            }),
+        )],
+    )?;
+
+    let mut plan = ActionPlan::new();
+
+    plan.merge_pull_request(42, &sha)?;
+
+    let executor = executor(&server)?;
+
+    assert!(plan.apply(executor.as_ref(), REPO).is_err());
+
+    server.finish()
+}
+
+#[test]
+fn rejects_conflicting_pull_request_merge() -> Result<(), String> {
+    let sha = "a".repeat(40);
+
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![HttpExchange::get(
+            "/api/v3/repos/owner/project/pulls/42",
+            json!({
+                "state": "open",
+                "mergeable": false,
+                "head": { "sha": sha }
+            }),
+        )],
+    )?;
+
+    let mut plan = ActionPlan::new();
+
+    plan.merge_pull_request(42, &sha)?;
+
+    let executor = executor(&server)?;
+
+    assert!(plan.apply(executor.as_ref(), REPO).is_err());
+
+    server.finish()
+}
+
+#[test]
+fn recognizes_existing_auto_merge() -> Result<(), String> {
+    let sha = "a".repeat(40);
+
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![HttpExchange::get(
+            "/api/v3/repos/owner/project/pulls/42",
+            json!({
+                "state": "open",
+                "auto_merge": { "merge_method": "merge" },
+                "head": { "sha": sha }
+            }),
+        )],
+    )?;
+
+    let mut plan = ActionPlan::new();
+
+    plan.merge_pull_request(42, &sha)?;
+
+    let executor = executor(&server)?;
+    let report = plan.apply(executor.as_ref(), REPO)?;
+
+    assert_eq!(report.scheduled_pull_requests(), &[42]);
+
+    server.finish()
+}

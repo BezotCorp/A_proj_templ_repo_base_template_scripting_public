@@ -417,3 +417,212 @@ fn ordinary_mutations_do_not_create_pull_request_results() -> Result<(), String>
 
     Ok(())
 }
+
+#[test]
+fn skips_labels_already_present() -> Result<(), String> {
+    let mut plan = ActionPlan::new();
+    let executor = RecordingExecutor::default();
+
+    plan.ensure_issue_labels(
+        42,
+        &["automation".to_string(), "pull-request".to_string()],
+        &["automation", "pull-request"],
+    );
+
+    let report = plan.apply(&executor, "owner/project")?;
+
+    assert!(plan.is_empty());
+    assert_eq!(report.processed(), 0);
+
+    Ok(())
+}
+
+#[test]
+fn schedules_only_missing_labels() -> Result<(), String> {
+    let mut plan = ActionPlan::new();
+    let executor = RecordingExecutor::default();
+
+    plan.ensure_issue_labels(
+        42,
+        &["automation".to_string()],
+        &["automation", "pull-request"],
+    );
+
+    let report = plan.apply(&executor, "owner/project")?;
+
+    assert_eq!(report.processed(), 1);
+
+    assert_eq!(
+        executor.calls(),
+        vec![(
+            "owner/project".to_string(),
+            Action::AddIssueLabel {
+                number: 42,
+                label: "pull-request".to_string(),
+            },
+        )]
+    );
+
+    Ok(())
+}
+
+#[test]
+fn deduplicates_required_labels() -> Result<(), String> {
+    let mut plan = ActionPlan::new();
+    let executor = RecordingExecutor::default();
+
+    plan.ensure_issue_labels(42, &[], &["automation", "automation", "automation"]);
+
+    let report = plan.apply(&executor, "owner/project")?;
+
+    assert_eq!(report.processed(), 1);
+
+    Ok(())
+}
+
+#[test]
+fn deduplicates_labels_across_planning_calls() -> Result<(), String> {
+    let mut plan = ActionPlan::new();
+    let executor = RecordingExecutor::default();
+
+    plan.ensure_issue_labels(42, &[], &["automation"]);
+    plan.ensure_issue_labels(42, &[], &["automation"]);
+
+    let report = plan.apply(&executor, "owner/project")?;
+
+    assert_eq!(report.processed(), 1);
+
+    Ok(())
+}
+
+#[test]
+fn keeps_labels_for_distinct_issues() -> Result<(), String> {
+    let mut plan = ActionPlan::new();
+    let executor = RecordingExecutor::default();
+
+    plan.ensure_issue_labels(42, &[], &["automation"]);
+    plan.ensure_issue_labels(43, &[], &["automation"]);
+
+    let report = plan.apply(&executor, "owner/project")?;
+
+    assert_eq!(report.processed(), 2);
+
+    Ok(())
+}
+
+#[test]
+fn plans_a_revision_pinned_merge() -> Result<(), String> {
+    let executor = RecordingExecutor::default();
+    let mut plan = ActionPlan::new();
+    let sha = "a".repeat(40);
+
+    plan.merge_pull_request(42, &sha)?;
+
+    let report = plan.apply(&executor, "owner/project")?;
+
+    assert_eq!(report.merged_pull_requests(), &[42]);
+    assert!(report.scheduled_pull_requests().is_empty());
+    assert_eq!(report.processed(), 1);
+
+    assert_eq!(
+        executor.calls(),
+        vec![(
+            "owner/project".to_string(),
+            Action::MergePullRequest {
+                number: 42,
+                expected_head: sha,
+            },
+        )]
+    );
+
+    Ok(())
+}
+
+#[test]
+fn rejects_an_empty_merge_revision() {
+    let mut plan = ActionPlan::new();
+
+    assert!(plan.merge_pull_request(42, "").is_err());
+    assert!(plan.is_empty());
+}
+
+#[test]
+fn rejects_an_abbreviated_merge_revision() {
+    let mut plan = ActionPlan::new();
+
+    assert!(plan.merge_pull_request(42, "abcdef0").is_err());
+    assert!(plan.is_empty());
+}
+
+#[test]
+fn rejects_a_non_hexadecimal_merge_revision() {
+    let mut plan = ActionPlan::new();
+
+    assert!(plan.merge_pull_request(42, &"z".repeat(40)).is_err());
+    assert!(plan.is_empty());
+}
+
+#[test]
+fn rejects_a_zero_merge_number() {
+    let mut plan = ActionPlan::new();
+
+    assert!(plan.merge_pull_request(0, &"a".repeat(40)).is_err());
+    assert!(plan.is_empty());
+}
+
+#[test]
+fn accepts_sha256_merge_revisions() -> Result<(), String> {
+    let mut plan = ActionPlan::new();
+
+    plan.merge_pull_request(42, &"a".repeat(64))?;
+
+    assert!(!plan.is_empty());
+
+    Ok(())
+}
+
+#[test]
+fn rejects_duplicate_merge_requests() -> Result<(), String> {
+    let mut plan = ActionPlan::new();
+    let sha = "a".repeat(40);
+
+    plan.merge_pull_request(42, &sha)?;
+
+    assert!(plan.merge_pull_request(42, &sha).is_err());
+
+    Ok(())
+}
+
+#[test]
+fn applies_labels_before_merge() -> Result<(), String> {
+    let executor = RecordingExecutor::default();
+    let mut plan = ActionPlan::new();
+
+    plan.ensure_issue_labels(42, &[], &["automation", "pull-request"]);
+    plan.merge_pull_request(42, &"a".repeat(40))?;
+
+    let report = plan.apply(&executor, "owner/project")?;
+    let calls = executor.calls();
+
+    assert_eq!(calls.len(), 3);
+    assert!(matches!(&calls[0].1, Action::AddIssueLabel { .. }));
+    assert!(matches!(&calls[1].1, Action::AddIssueLabel { .. }));
+    assert!(matches!(&calls[2].1, Action::MergePullRequest { .. }));
+    assert_eq!(report.processed(), 3);
+
+    Ok(())
+}
+
+#[test]
+fn failed_label_assignment_prevents_merge() -> Result<(), String> {
+    let executor = RecordingExecutor::failing_at(0);
+    let mut plan = ActionPlan::new();
+
+    plan.add_issue_label(42, "automation");
+    plan.merge_pull_request(42, &"a".repeat(40))?;
+
+    assert!(plan.apply(&executor, "owner/project").is_err());
+    assert_eq!(executor.calls().len(), 1);
+
+    Ok(())
+}

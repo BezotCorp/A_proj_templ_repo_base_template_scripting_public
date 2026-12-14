@@ -33,6 +33,7 @@ impl ActionExecutor for RecordingExecutor {
         }
 
         match action {
+            Action::MergePullRequest { .. } => Ok(ActionOutcome::PullRequestMerged),
             Action::CreatePullRequest { .. } => {
                 let number = u64::try_from(index).map_err(|error| error.to_string())? + 1;
 

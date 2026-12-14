@@ -18,6 +18,41 @@ impl ActionPlan {
         self.actions.is_empty()
     }
 
+    pub(crate) fn merge_pull_request(
+        &mut self,
+        number: u64,
+        expected_head: &str,
+    ) -> Result<(), String> {
+        if number == 0 {
+            return Err("Invalid pull request number.".to_string());
+        }
+
+        if !matches!(expected_head.len(), 40 | 64)
+            || !expected_head.bytes().all(|byte| byte.is_ascii_hexdigit())
+        {
+            return Err("Invalid expected pull request head.".to_string());
+        }
+
+        if self.actions.iter().any(|action| {
+            matches!(
+                action,
+                Action::MergePullRequest { number: existing, .. }
+                    if *existing == number
+            )
+        }) {
+            return Err(format!(
+                "A merge is already scheduled for pull request #{number}."
+            ));
+        }
+
+        self.actions.push(Action::MergePullRequest {
+            number,
+            expected_head: expected_head.to_string(),
+        });
+
+        Ok(())
+    }
+
     pub(crate) fn create_pull_request(
         &mut self,
         title: &str,
@@ -45,6 +80,33 @@ impl ActionPlan {
         });
 
         Ok(())
+    }
+
+    pub(crate) fn ensure_issue_labels(
+        &mut self,
+        number: u64,
+        current: &[String],
+        required: &[&str],
+    ) {
+        for label in required {
+            if current.iter().any(|existing| existing == *label) {
+                continue;
+            }
+
+            let scheduled = self.actions.iter().any(|action| {
+                matches!(
+                    action,
+                    Action::AddIssueLabel {
+                        number: target,
+                        label: planned,
+                    } if *target == number && planned == *label
+                )
+            });
+
+            if !scheduled {
+                self.add_issue_label(number, label);
+            }
+        }
     }
 
     pub(crate) fn add_issue_label(&mut self, number: u64, label: &str) {

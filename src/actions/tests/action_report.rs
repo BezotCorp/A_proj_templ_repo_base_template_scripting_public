@@ -85,3 +85,67 @@ fn preserves_previous_results_after_invalid_outcome() -> Result<(), String> {
 
     Ok(())
 }
+
+#[test]
+fn records_immediate_merges() -> Result<(), String> {
+    let mut report = ActionReport::default();
+
+    let action = Action::MergePullRequest {
+        number: 42,
+        expected_head: "a".repeat(40),
+    };
+
+    report.record(&action, ActionOutcome::PullRequestMerged)?;
+
+    assert_eq!(report.merged_pull_requests(), &[42]);
+    assert!(report.scheduled_pull_requests().is_empty());
+    assert_eq!(report.processed(), 1);
+
+    Ok(())
+}
+
+#[test]
+fn records_scheduled_merges() -> Result<(), String> {
+    let mut report = ActionReport::default();
+
+    let action = Action::MergePullRequest {
+        number: 42,
+        expected_head: "a".repeat(40),
+    };
+
+    report.record(&action, ActionOutcome::PullRequestMergeScheduled)?;
+
+    assert_eq!(report.scheduled_pull_requests(), &[42]);
+    assert!(report.merged_pull_requests().is_empty());
+    assert_eq!(report.processed(), 1);
+
+    Ok(())
+}
+
+#[test]
+fn rejects_generic_completion_for_a_merge() {
+    let mut report = ActionReport::default();
+
+    let action = Action::MergePullRequest {
+        number: 42,
+        expected_head: "a".repeat(40),
+    };
+
+    assert!(report.record(&action, ActionOutcome::Completed).is_err());
+    assert_eq!(report.processed(), 0);
+}
+
+#[test]
+fn rejects_merge_outcome_for_an_issue() {
+    let mut report = ActionReport::default();
+
+    let action = Action::ReopenIssue { number: 42 };
+
+    assert!(
+        report
+            .record(&action, ActionOutcome::PullRequestMerged)
+            .is_err()
+    );
+
+    assert_eq!(report.processed(), 0);
+}

@@ -7,6 +7,12 @@ impl ActionExecutor for GithubApi {
         let repo = repo.as_str();
 
         match action {
+            Action::MergePullRequest {
+                number,
+                expected_head,
+            } => {
+                return self.merge_pull_request(repo, *number, expected_head);
+            }
             Action::CreatePullRequest {
                 title,
                 base,

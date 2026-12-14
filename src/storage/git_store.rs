@@ -12,6 +12,7 @@ use crate::constants::{
     GIT_ALLOWED_PROTOCOLS, GIT_AUTHOR_EMAIL, GIT_AUTHOR_NAME, GIT_COMMAND, GIT_FILE_MODE,
     GIT_REMOTE_NAME, GIT_SCRUBBED_ENV,
 };
+use crate::storage::BranchName;
 use crate::storage::{GitRemote, PublishOutcome, Snapshot};
 
 static STORE_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -169,21 +170,7 @@ impl GitStore {
     /// A branch name goes into refspecs: refuse anything Git itself would not accept as a
     /// plain branch name, and anything that could be read as an option.
     fn check_branch(branch: &str) -> Result<(), String> {
-        let valid = !branch.is_empty()
-            && !branch.starts_with(['-', '/'])
-            && !branch.ends_with(['/', '.'])
-            && !branch.contains("..")
-            && !branch.contains("//")
-            && !branch.contains("@{")
-            && branch
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/'));
-
-        if valid {
-            Ok(())
-        } else {
-            Err(format!("Invalid branch name '{branch}'."))
-        }
+        BranchName::validate(branch)
     }
 
     /// Only the current user may enter the store: it holds fetched data and the index.
@@ -210,20 +197,7 @@ impl GitStore {
             return Ok(Vec::new());
         }
 
-        self.git(
-            &[
-                "fetch",
-                "--quiet",
-                "--no-tags",
-                "--no-write-fetch-head",
-                "--filter=tree:0",
-                GIT_REMOTE_NAME,
-                base,
-                head,
-            ],
-            &[],
-            None,
-        )?;
+        self.fetch_history(&[base, head])?;
 
         let range = format!("{base}..{head}");
 
@@ -242,6 +216,145 @@ impl GitStore {
                 Ok(sha.to_string())
             })
             .collect()
+    }
+
+    fn fetch_history(&self, revisions: &[&str]) -> Result<(), String> {
+        if revisions.is_empty() {
+            return Err("Missing Git revisions.".to_string());
+        }
+
+        for revision in revisions {
+            Self::check_commit_id(revision)?;
+        }
+
+        let mut arguments = vec![
+            "fetch",
+            "--quiet",
+            "--no-tags",
+            "--no-write-fetch-head",
+            "--filter=tree:0",
+            GIT_REMOTE_NAME,
+        ];
+
+        arguments.extend_from_slice(revisions);
+
+        self.git(&arguments, &[], None)?;
+
+        Ok(())
+    }
+
+    fn is_ancestor(&self, ancestor: &str, descendant: &str) -> Result<bool, String> {
+        Self::check_commit_id(ancestor)?;
+        Self::check_commit_id(descendant)?;
+
+        let output = self.run(
+            &["merge-base", "--is-ancestor", ancestor, descendant],
+            &[],
+            None,
+        )?;
+
+        match output.status.code() {
+            Some(0) => Ok(true),
+            Some(1) => Ok(false),
+            _ => Err(format!(
+                "Failed to compare Git ancestry: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            )),
+        }
+    }
+
+    /// Publish the source revision to a dedicated synchronization branch.
+    ///
+    /// The operation uses an ordinary Git push. Divergent history and
+    /// concurrent non-fast-forward updates are rejected.
+    pub(crate) fn synchronize_branch(
+        &self,
+        source: &str,
+        target: &str,
+        sync: &str,
+    ) -> Result<crate::storage::BranchSyncOutcome, String> {
+        use crate::storage::BranchSyncOutcome;
+
+        Self::check_branch(source)?;
+        Self::check_branch(target)?;
+        Self::check_branch(sync)?;
+
+        if source == target || source == sync || target == sync {
+            return Err("Synchronization branches must be distinct.".to_string());
+        }
+
+        if !sync.starts_with("sync/") {
+            return Err("Invalid technical synchronization branch.".to_string());
+        }
+
+        let source_sha = self
+            .remote_tip(source)?
+            .ok_or_else(|| format!("Source branch '{source}' does not exist."))?;
+
+        let target_sha = self
+            .remote_tip(target)?
+            .ok_or_else(|| format!("Target branch '{target}' does not exist."))?;
+
+        if source_sha == target_sha {
+            return Ok(BranchSyncOutcome::AlreadyIntegrated);
+        }
+
+        let previous = self.remote_tip(sync)?;
+
+        let mut revisions = vec![source_sha.as_str(), target_sha.as_str()];
+
+        if let Some(previous) = previous.as_deref()
+            && previous != source_sha
+            && previous != target_sha
+        {
+            revisions.push(previous);
+        }
+
+        self.fetch_history(&revisions)?;
+
+        if self.is_ancestor(&source_sha, &target_sha)? {
+            return Ok(BranchSyncOutcome::AlreadyIntegrated);
+        }
+
+        if previous.as_deref() == Some(source_sha.as_str()) {
+            return Ok(BranchSyncOutcome::Unchanged);
+        }
+
+        if let Some(previous) = previous.as_deref()
+            && !self.is_ancestor(previous, &source_sha)?
+        {
+            return Err(format!(
+                "Synchronization branch '{sync}' diverged from '{source}'."
+            ));
+        }
+
+        if self.remote_tip(source)?.as_deref() != Some(source_sha.as_str()) {
+            return Err(format!(
+                "Source branch '{source}' changed during synchronization."
+            ));
+        }
+
+        if self.remote_tip(sync)? != previous {
+            return Err(format!(
+                "Synchronization branch '{sync}' changed concurrently."
+            ));
+        }
+
+        let refspec = format!("{source_sha}:refs/heads/{sync}");
+
+        self.git(&["push", "--quiet", GIT_REMOTE_NAME, &refspec], &[], None)?;
+
+        if self.remote_tip(sync)?.as_deref() != Some(source_sha.as_str()) {
+            return Err(format!(
+                "Published synchronization branch '{sync}' could not be verified."
+            ));
+        }
+
+        if previous.is_some() {
+            Ok(BranchSyncOutcome::Advanced)
+        } else {
+            Ok(BranchSyncOutcome::Created)
+        }
     }
 
     fn check_commit_id(value: &str) -> Result<(), String> {

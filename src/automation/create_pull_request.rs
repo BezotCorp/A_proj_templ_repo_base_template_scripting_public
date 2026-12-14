@@ -44,19 +44,15 @@ impl<'a> CreatePullRequest<'a> {
             .ok_or_else(|| format!("Branch '{branch}' does not exist."))
     }
 
-    fn ensure_label(&self, repo: &str, pull: &RawPullRequest) -> Result<(), String> {
-        if pull
-            .meta()
-            .labels()
-            .iter()
-            .any(|label| label == AUTOMATED_PULL_REQUEST_LABEL)
-        {
-            return Ok(());
-        }
-
+    fn ensure_labels(
+        &self,
+        repo: &str,
+        pull: &RawPullRequest,
+        labels: &[&str],
+    ) -> Result<(), String> {
         let mut plan = ActionPlan::new();
 
-        plan.add_issue_label(pull.meta().number(), AUTOMATED_PULL_REQUEST_LABEL);
+        plan.ensure_issue_labels(pull.meta().number(), pull.meta().labels(), labels);
 
         self.context.apply(repo, &plan)?;
 
@@ -72,14 +68,16 @@ impl<'a> CreatePullRequest<'a> {
     }
 }
 
-impl Command for CreatePullRequest<'_> {
-    fn run(&self) -> Result<(), String> {
+impl CreatePullRequest<'_> {
+    pub(crate) fn synchronize(
+        &self,
+        title: &str,
+        base: &str,
+        head: &str,
+        labels: &[&str],
+    ) -> Result<Option<u64>, String> {
         let args = self.context.args();
-
         let repo = args.resolve_repo()?;
-        let title = self.required(FLAG_GH_TITLE)?;
-        let base = self.required(FLAG_GH_BASE)?;
-        let head = self.required(FLAG_GH_HEAD)?;
 
         if base == head {
             return Err("Pull request branches must be different.".to_string());
@@ -97,13 +95,13 @@ impl Command for CreatePullRequest<'_> {
         let forge = config.connect().map_err(|error| error.to_string())?;
         let forge = forge.as_ref();
 
-        let existing = Self::find(forge, &repo, &base, &head)?;
+        let existing = Self::find(forge, &repo, base, head)?;
 
         let (base_sha, head_sha) = match &existing {
             Some(pull) => (pull.base_sha().to_string(), pull.head_sha().to_string()),
             None => (
-                Self::tip(forge, &repo, &base)?,
-                Self::tip(forge, &repo, &head)?,
+                Self::tip(forge, &repo, base)?,
+                Self::tip(forge, &repo, head)?,
             ),
         };
 
@@ -114,12 +112,10 @@ impl Command for CreatePullRequest<'_> {
 
         if commits.is_empty() {
             println!("No commits to merge from '{head}' into '{base}'.");
-            return Ok(());
+            return Ok(None);
         }
 
-        let effective_title = existing
-            .as_ref()
-            .map_or(title.as_str(), |pull| pull.meta().title());
+        let effective_title = existing.as_ref().map_or(title, |pull| pull.meta().title());
 
         let messages = commits
             .iter()
@@ -132,8 +128,8 @@ impl Command for CreatePullRequest<'_> {
         let payload = format!("{effective_title}\n{previous_body}\n{messages}");
 
         let body = BodyContract::new(self.context).render(&PullRequestDescription {
-            base_branch: &base,
-            head_branch: &head,
+            base_branch: base,
+            head_branch: head,
             base_sha: &base_sha,
             head_sha: &head_sha,
             commits: &commits,
@@ -169,37 +165,30 @@ impl Command for CreatePullRequest<'_> {
                 && !Self::generated_body(current.body())
             {
                 println!("PR #{number} contains a custom description; preserving it.");
-                self.ensure_label(&repo, &current)?;
-                return Ok(());
+                self.ensure_labels(&repo, &current, labels)?;
+                return Ok(Some(number));
             }
 
             let mut plan = ActionPlan::new();
 
             plan.update_pull_request_body(number, current.body(), &body);
 
-            if !current
-                .meta()
-                .labels()
-                .iter()
-                .any(|label| label == AUTOMATED_PULL_REQUEST_LABEL)
-            {
-                plan.add_issue_label(number, AUTOMATED_PULL_REQUEST_LABEL);
-            }
+            plan.ensure_issue_labels(number, current.meta().labels(), labels);
 
             if plan.is_empty() {
                 println!("PR #{number} is already up-to-date.");
-                return Ok(());
+                return Ok(Some(number));
             }
 
             self.context.apply(&repo, &plan)?;
 
             println!("Synchronized PR #{number}.");
 
-            return Ok(());
+            return Ok(Some(number));
         }
 
-        let current_base = Self::tip(forge, &repo, &base)?;
-        let current_head = Self::tip(forge, &repo, &head)?;
+        let current_base = Self::tip(forge, &repo, base)?;
+        let current_head = Self::tip(forge, &repo, head)?;
 
         if current_base != base_sha || current_head != head_sha {
             return Err(
@@ -209,7 +198,7 @@ impl Command for CreatePullRequest<'_> {
 
         let mut plan = ActionPlan::new();
 
-        plan.create_pull_request(&title, &base, &head, &body)?;
+        plan.create_pull_request(title, base, head, &body)?;
 
         let report = self.context.apply(&repo, &plan)?;
 
@@ -239,9 +228,21 @@ impl Command for CreatePullRequest<'_> {
             ));
         }
 
-        self.ensure_label(&repo, &created)?;
+        self.ensure_labels(&repo, &created, labels)?;
 
         println!("Created PR #{number} from '{head}' into '{base}'.");
+
+        Ok(Some(number))
+    }
+}
+
+impl Command for CreatePullRequest<'_> {
+    fn run(&self) -> Result<(), String> {
+        let title = self.required(FLAG_GH_TITLE)?;
+        let base = self.required(FLAG_GH_BASE)?;
+        let head = self.required(FLAG_GH_HEAD)?;
+
+        self.synchronize(&title, &base, &head, &[AUTOMATED_PULL_REQUEST_LABEL])?;
 
         Ok(())
     }

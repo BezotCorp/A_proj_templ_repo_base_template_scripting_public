@@ -10,6 +10,8 @@ use crate::defaults::{
     GUARD_PR_BODY_CONTRACT, HELP, IDENTITY_LINK, REFRESH_PR_VALIDATION, REOPEN_ON_DEV,
     RESOLVE_PR_BODY_CONTEXT, RESOLVE_WORKFLOW_RUN_PR, SCAN,
 };
+use crate::defaults::{MERGE_SYNC_PULL_REQUEST, SYNC};
+use crate::defaults::{SYNC_BRANCH, SYNC_PULL_REQUEST, VALIDATE_MAIN_PR_SOURCE};
 
 // ---------------------------------------------------------------------------
 // CLI
@@ -66,9 +68,14 @@ impl AutomationCli {
         use crate::automation::DirectiveConflictGuard;
         use crate::automation::IdentityLink;
         use crate::automation::IssueReopenOnDev;
+        use crate::automation::MergeSyncPullRequest;
         use crate::automation::RefreshPrValidation;
         use crate::automation::RepoScanner;
         use crate::automation::ResolveWorkflowRunPr;
+        use crate::automation::Sync;
+        use crate::automation::SyncBranch;
+        use crate::automation::SyncPullRequest;
+        use crate::automation::ValidateMainPrSource;
 
         match name {
             CLOSURE_NEUTRALIZER
@@ -83,6 +90,11 @@ impl AutomationCli {
             RESOLVE_WORKFLOW_RUN_PR => Some(Box::new(ResolveWorkflowRunPr::new(context))),
             CREATE_PULL_REQUEST => Some(Box::new(CreatePullRequest::new(context))),
             SCAN => Some(Box::new(RepoScanner::new(context))),
+            SYNC => Some(Box::new(Sync::new(context))),
+            MERGE_SYNC_PULL_REQUEST => Some(Box::new(MergeSyncPullRequest::new(context))),
+            SYNC_BRANCH => Some(Box::new(SyncBranch::new(context))),
+            SYNC_PULL_REQUEST => Some(Box::new(SyncPullRequest::new(context))),
+            VALIDATE_MAIN_PR_SOURCE => Some(Box::new(ValidateMainPrSource::new(context))),
             AUTO_ADD_CLOSES => Some(Box::new(AutoAddCloses::new(context))),
             IDENTITY_LINK => Some(Box::new(IdentityLink::new(context))),
             _ => None,
@@ -93,6 +105,11 @@ impl AutomationCli {
         println!("Usage: automation <subcommand> [options]");
         println!();
         println!("Available subcommands:");
+        println!("  {SYNC}    Synchronize branches through a managed pull request");
+        println!("  {MERGE_SYNC_PULL_REQUEST}    Merge or schedule a synchronization PR");
+        println!("  {SYNC_BRANCH}    Synchronize a technical branch");
+        println!("  {SYNC_PULL_REQUEST}    Create or synchronize the technical PR");
+        println!("  {VALIDATE_MAIN_PR_SOURCE}    Validate a main pull request source");
         println!("  {CREATE_PULL_REQUEST}    Create or synchronize a pull request");
         println!("  {REFRESH_PR_VALIDATION}    Refresh the validation gate of a pull request");
         println!("  {RESOLVE_WORKFLOW_RUN_PR}    Resolve a workflow run pull request");

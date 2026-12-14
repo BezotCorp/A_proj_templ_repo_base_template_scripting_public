@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use crate::constants::{GITHUB_API_USER_AGENT, GITHUB_STATE_OPEN};
 use crate::defaults::DEFAULT_PER_PAGE;
+use crate::forges::CreatedPullRequest;
 use crate::forges::github::GithubCommentIdentity;
 use crate::forges::{
     ForgeConfig, ForgeError, ForgeKind, GithubForge, IssueComment, ManagedCommentClient, Transport,
@@ -33,6 +34,47 @@ impl GithubApi {
             transport,
             comment_identity: OnceLock::new(),
         })
+    }
+
+    pub(crate) fn create_pull_request(
+        &self,
+        repo: &str,
+        title: &str,
+        base: &str,
+        head: &str,
+        body: &str,
+    ) -> Result<CreatedPullRequest, String> {
+        let response = self
+            .transport
+            .post_json(
+                &format!("repos/{repo}/pulls"),
+                &json!({
+                    "title": title,
+                    "base": base,
+                    "head": head,
+                    "body": body,
+                }),
+            )
+            .map_err(|error| {
+                format!("Failed to create GitHub pull request or read its response: {error}")
+            })?;
+
+        CreatedPullRequest::from_json(&response)
+            .map_err(|error| format!("Invalid GitHub creation response: {error}"))
+    }
+
+    pub(crate) fn add_issue_label(
+        &self,
+        repo: &str,
+        number: u64,
+        label: &str,
+    ) -> Result<(), String> {
+        self.transport
+            .post(
+                &format!("repos/{repo}/issues/{number}/labels"),
+                &json!({ "labels": [label] }),
+            )
+            .map_err(|error| format!("Failed to label GitHub issue #{number}: {error}"))
     }
 
     pub(crate) fn update_pull_request_body(

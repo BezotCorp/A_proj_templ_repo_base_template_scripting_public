@@ -404,3 +404,163 @@ fn applies_an_ordered_action_plan() -> Result<(), String> {
 
     server.finish()
 }
+
+#[test]
+fn creates_pull_request_with_complete_body() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Gitea,
+        vec![
+            HttpExchange::mutation(
+                "POST",
+                "/api/v1/repos/owner/project/pulls",
+                Some(json!({
+                    "title": "Feature",
+                    "base": "dev",
+                    "head": "feat/example",
+                    "body": "Complete description"
+                })),
+            )
+            .with_status(201)
+            .with_response(json!({
+                "id": 987654,
+                "number": 42
+            })),
+        ],
+    )?;
+
+    let mut plan = ActionPlan::new();
+
+    plan.create_pull_request("Feature", "dev", "feat/example", "Complete description")?;
+
+    let executor = executor(&server)?;
+    let report = plan.apply(executor.as_ref(), REPO)?;
+
+    assert_eq!(report.processed(), 1);
+    assert_eq!(report.created_pull_requests(), &[42]);
+
+    server.finish()
+}
+
+#[test]
+fn adds_label_by_numeric_identifier() -> Result<(), String> {
+    let listing = format!("/api/v1/repos/owner/project/labels?limit={DEFAULT_PER_PAGE}");
+
+    let server = HttpServer::start(
+        ForgeKind::Gitea,
+        vec![
+            HttpExchange::get(
+                &listing,
+                json!([
+                    { "id": 10, "name": "unrelated" },
+                    { "id": 27, "name": "pull-request" }
+                ]),
+            ),
+            HttpExchange::mutation(
+                "POST",
+                "/api/v1/repos/owner/project/issues/42/labels",
+                Some(json!({ "labels": [27] })),
+            ),
+        ],
+    )?;
+
+    executor(&server)?.execute(
+        REPO,
+        &Action::AddIssueLabel {
+            number: 42,
+            label: "pull-request".to_string(),
+        },
+    )?;
+
+    server.finish()
+}
+
+#[test]
+fn rejects_missing_repository_label() -> Result<(), String> {
+    let listing = format!("/api/v1/repos/owner/project/labels?limit={DEFAULT_PER_PAGE}");
+
+    let server = HttpServer::start(
+        ForgeKind::Gitea,
+        vec![HttpExchange::get(&listing, json!([]))],
+    )?;
+
+    let result = executor(&server)?.execute(
+        REPO,
+        &Action::AddIssueLabel {
+            number: 42,
+            label: "pull-request".to_string(),
+        },
+    );
+
+    assert!(result.is_err());
+
+    server.finish()
+}
+
+#[test]
+fn rejects_creation_response_without_pull_request_number() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Gitea,
+        vec![
+            HttpExchange::mutation(
+                "POST",
+                "/api/v1/repos/owner/project/pulls",
+                Some(json!({
+                    "title": "Feature",
+                    "base": "dev",
+                    "head": "feat/example",
+                    "body": "Complete description"
+                })),
+            )
+            .with_status(201)
+            .with_response(json!({ "id": 123456 })),
+        ],
+    )?;
+
+    let mut plan = ActionPlan::new();
+
+    plan.create_pull_request("Feature", "dev", "feat/example", "Complete description")?;
+
+    let executor = executor(&server)?;
+    let result = plan.apply(executor.as_ref(), REPO);
+
+    assert!(result.is_err());
+
+    server.finish()
+}
+
+#[test]
+fn rejects_creation_response_with_zero_number() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Gitea,
+        vec![
+            HttpExchange::mutation(
+                "POST",
+                "/api/v1/repos/owner/project/pulls",
+                Some(json!({
+                    "title": "Feature",
+                    "base": "dev",
+                    "head": "feat/example",
+                    "body": "Complete description"
+                })),
+            )
+            .with_status(201)
+            .with_response(json!({ "number": 0 })),
+        ],
+    )?;
+
+    let executor = executor(&server)?;
+
+    let result = executor.execute(
+        REPO,
+        &Action::CreatePullRequest {
+            title: "Feature".to_string(),
+            base: "dev".to_string(),
+            head: "feat/example".to_string(),
+            body: "Complete description".to_string(),
+        },
+    );
+
+    assert!(result.is_err());
+
+    server.finish()
+}

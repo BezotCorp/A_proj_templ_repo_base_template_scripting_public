@@ -101,16 +101,25 @@ impl Transport {
 
     pub(crate) fn post(&self, path: &str, body: &Value) -> Result<(), ForgeError> {
         self.mutate(Method::POST, path, Some(body), false)
+            .map(|_| ())
+    }
+
+    /// Submit a mutation and decode its successful JSON response.
+    pub(crate) fn post_json(&self, path: &str, body: &Value) -> Result<Value, ForgeError> {
+        self.mutate(Method::POST, path, Some(body), false)?
+            .json::<Value>()
+            .map_err(ForgeError::InvalidJson)
     }
 
     pub(crate) fn patch(&self, path: &str, body: &Value) -> Result<(), ForgeError> {
         self.mutate(Method::PATCH, path, Some(body), false)
+            .map(|_| ())
     }
 
     /// Delete one resource. A missing resource is treated as success when the
     /// caller explicitly requested that behaviour.
     pub(crate) fn delete_allow_not_found(&self, path: &str) -> Result<(), ForgeError> {
-        self.mutate(Method::DELETE, path, None, true)
+        self.mutate(Method::DELETE, path, None, true).map(|_| ())
     }
 
     pub(crate) fn header_u64(headers: &HeaderMap, name: &str) -> Option<u64> {
@@ -126,7 +135,7 @@ impl Transport {
         path: &str,
         body: Option<&Value>,
         allow_not_found: bool,
-    ) -> Result<(), ForgeError> {
+    ) -> Result<Response, ForgeError> {
         let url = self.url(path);
         let mut request = self.client.request(method, &url);
 
@@ -138,7 +147,7 @@ impl Transport {
         let status = response.status();
 
         if status.is_success() || (allow_not_found && status == StatusCode::NOT_FOUND) {
-            return Ok(());
+            return Ok(response);
         }
 
         let message = response

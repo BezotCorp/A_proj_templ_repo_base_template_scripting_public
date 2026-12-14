@@ -137,3 +137,147 @@ Complete forge listings require no Git reconstruction.
 Explicit breaking scopes require no additional scope inspection.
 
 Previously resolved manifests are reused within the same analysis.
+
+## Targeted validation refresh
+
+The validation gate can be refreshed independently of full description
+generation.
+
+```bash
+automation refresh-pr-validation --pr 42 --repo owner/project
+```
+
+The command uses the commits stored during collection.
+
+Before applying a change, it reads the current pull request and compares
+its base and head branches and commit identifiers with the collected
+revisions.
+
+A revision mismatch requires a new collection.
+
+The replacement preserves surrounding Markdown sections and ignores
+headings inside fenced code blocks.
+
+An absent validation gate is inserted before Issue Outcomes when that
+section exists. Otherwise, it is appended to the description.
+
+Duplicate validation gates and unclosed code fences prevent mutation.
+
+An unchanged description produces no write.
+
+The command uses the configured forge executor.
+
+## Workflow run association
+
+The workflow run resolver accepts an event payload path.
+
+```bash
+automation resolve-workflow-run-pr --event-path event.json
+```
+
+When the argument is omitted, the command reads `GITHUB_EVENT_PATH`.
+
+Supported event payloads include workflow run associations and direct
+pull request events.
+
+```json
+{
+	"workflow_run": {
+		"pull_requests": [
+			{
+				"number": 42
+			}
+		]
+	}
+}
+```
+
+The resolved number is written to the `pr_number` workflow output.
+
+An event without an associated pull request produces an empty output.
+
+Multiple distinct pull request associations are rejected to prevent
+an arbitrary selection.
+
+## Pull request creation
+
+The creation command prepares a complete description before opening a
+pull request.
+
+```bash
+automation create-pull-request \
+  --repo owner/project \
+  --base dev \
+  --head feat/example \
+  --title "Introduce a feature"
+```
+
+The command supports branches belonging to the same repository.
+
+It searches for an existing open pull request using the source branch,
+target branch and source repository.
+
+A matching pull request is synchronized instead of creating a duplicate.
+
+The title of an existing pull request is preserved.
+
+### Commit collection
+
+The command resolves immutable branch revisions through the configured
+forge.
+
+The local Git repository must contain the selected revisions and complete
+history. A shallow repository cannot provide the required guarantees.
+
+Git commit metadata is used transiently to prepare the description.
+Existing scan records are not modified.
+
+### Description ownership
+
+Empty descriptions and descriptions matching the generated contract can
+be synchronized automatically.
+
+Other descriptions are preserved.
+
+Manual edits inside a generated description may be replaced during
+synchronization.
+
+### Revision consistency
+
+Branches are checked before creation.
+
+Existing pull requests are read again before publication. Changes to
+their title, body, source repository or revisions interrupt the operation.
+
+These checks reduce concurrent modification risks. They do not provide
+an atomic compare-and-swap operation.
+
+### Labels
+
+The command ensures that the pull request has the `pull-request` label.
+
+Gitea repositories must already contain this label.
+
+### Recovery
+
+Creation and label assignment are separate mutations.
+
+If creation succeeds but label assignment fails, another invocation can
+find the existing pull request and complete the remaining work.
+
+An empty commit range produces no pull request.
+
+### Creation result verification
+
+The creation command obtains the pull request number from the mutation
+response.
+
+It then retrieves that specific pull request to verify its repository,
+branch names, revisions and open state before applying the required label.
+
+This avoids listing all open pull requests a second time.
+
+A response without a valid pull request number interrupts the operation.
+
+A subsequent invocation searches for an existing matching pull request
+before attempting creation again.

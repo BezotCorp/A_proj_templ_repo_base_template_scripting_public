@@ -1,9 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::actions::ActionPlan;
-use crate::automation::{
-    AutomationContext, BreakingChangeAnalysis, BreakingScopeResolver, Command, CommandContext,
-};
+use crate::automation::PullRequestDescription;
+use crate::automation::{AutomationContext, Command, CommandContext, ValidationGate};
 use crate::constants::{
     FLAG_GH_BASE, FLAG_GH_HEAD, FLAG_GH_WORKTREE, FLAG_GH_WRITE_PR, GITHUB_OUTPUT_BASE_REF,
     GITHUB_OUTPUT_HEAD_REF, GITHUB_OUTPUT_PR_NUMBER, GITHUB_OUTPUT_SKIP,
@@ -118,11 +117,31 @@ impl BodyContract<'_> {
 
     fn build_body(&self, item: &PullRequestRecord) -> Result<String, String> {
         let (base_ref, head_ref) = self.branch_refs(item);
+
         if !item.commits_complete() {
             return Err(
                 "Cannot generate a reliable PR body from an incomplete commit list.".to_string(),
             );
         }
+
+        let payload = item.payload();
+
+        self.render(&PullRequestDescription {
+            base_branch: &base_ref,
+            head_branch: &head_ref,
+            base_sha: item.base_sha(),
+            head_sha: item.head_sha(),
+            commits: item.commits(),
+            payload: &payload,
+        })
+    }
+
+    pub(crate) fn render(
+        &self,
+        description: &PullRequestDescription<'_>,
+    ) -> Result<String, String> {
+        let base_ref = description.base_branch;
+        let head_ref = description.head_branch;
 
         let worktree = self
             .context
@@ -130,20 +149,22 @@ impl BodyContract<'_> {
             .extract_flag_value(FLAG_GH_WORKTREE)
             .unwrap_or_else(|_| DEFAULT_WORKTREE.to_string());
 
-        let mut resolver = BreakingScopeResolver::new(self.context.git(), &worktree);
-        let analysis = BreakingChangeAnalysis::analyze(item.commits(), &mut resolver)?;
-        let validation_gate = analysis.render();
-        let issue_outcomes = Self::render_issue_outcomes(item)?;
-        let key_changes = Self::render_key_changes(item.commits());
-        let footprint = self.render_change_footprint(&worktree, item)?;
+        let validation_gate =
+            ValidationGate::render(description.commits, self.context.git(), &worktree)?;
+
+        let issue_outcomes = Self::render_issue_outcomes(description.payload)?;
+        let key_changes = Self::render_key_changes(description.commits);
+
+        let footprint =
+            self.render_change_footprint(&worktree, description.base_sha, description.head_sha)?;
 
         Ok(format!(
             "### Description\n\nThis pull request merges the `{head_ref}` branch into `{base_ref}` and summarizes resolved issues and notable changes.\n\n{validation_gate}\n\n### Issue Outcomes\n\n{issue_outcomes}\n\n### Key Changes\n\n{key_changes}\n\n#### Change Footprint\n\n{footprint}"
         ))
     }
 
-    fn render_issue_outcomes(item: &PullRequestRecord) -> Result<String, String> {
-        let outcomes = IssueOutcomes::from_events(&DirectiveEvent::parse_all(&item.payload())?);
+    fn render_issue_outcomes(payload: &str) -> Result<String, String> {
+        let outcomes = IssueOutcomes::from_events(&DirectiveEvent::parse_all(payload)?);
 
         let lines = [
             CLOSED_ISSUES_HEADING.to_string(),
@@ -222,12 +243,13 @@ impl BodyContract<'_> {
     fn render_change_footprint(
         &self,
         worktree: &str,
-        item: &PullRequestRecord,
+        base_sha: &str,
+        head_sha: &str,
     ) -> Result<String, String> {
-        let files =
-            self.context
-                .git()
-                .pull_request_files(worktree, item.base_sha(), item.head_sha())?;
+        let files = self
+            .context
+            .git()
+            .pull_request_files(worktree, base_sha, head_sha)?;
 
         if files.is_empty() {
             return Ok(NO_CHANGED_FILES.to_string());

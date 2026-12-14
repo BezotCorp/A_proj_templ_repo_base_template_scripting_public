@@ -9,7 +9,9 @@ interface.
 
 | Action                        | GitHub | Gitea |
 | ----------------------------- | ------ | ----- |
+| Create a pull request         | Yes    | Yes   |
 | Update a pull request body    | Yes    | Yes   |
+| Add an issue label            | Yes    | Yes   |
 | Synchronize a managed comment | Yes    | Yes   |
 | Reopen an issue               | Yes    | Yes   |
 | Remove an issue label         | Yes    | Yes   |
@@ -114,3 +116,43 @@ interface, including authentication headers, request methods, paths,
 payloads, pagination and error propagation.
 
 No production forge account is required by these tests.
+
+## Execution outcomes
+
+Each successfully executed action returns an outcome.
+
+Ordinary mutations report completion. Pull request creation returns the
+positive pull request number supplied by the forge.
+
+The execution report preserves created pull request numbers in execution
+order and counts successfully processed actions.
+
+An outcome incompatible with its corresponding action interrupts
+execution.
+
+### Pull request identifiers
+
+The creation response must contain the repository-local pull request
+number.
+
+```json
+{
+	"id": 987654,
+	"number": 42
+}
+```
+
+The example above identifies pull request `#42`.
+
+The internal database identifier is not used as a fallback.
+
+### Partial execution
+
+A successful remote mutation may precede an invalid or unreadable
+response.
+
+An execution error therefore does not guarantee that the repository
+remained unchanged.
+
+Creation commands reconcile existing open pull requests before attempting
+another creation.

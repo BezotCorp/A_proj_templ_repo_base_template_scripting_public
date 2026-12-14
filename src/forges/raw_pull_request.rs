@@ -10,6 +10,7 @@ pub(crate) struct RawPullRequest {
     base_branch: String,
     base_sha: String,
     head_branch: String,
+    head_repository: Option<String>,
     head_sha: String,
     merged_at: Option<String>,
 }
@@ -24,6 +25,10 @@ impl RawPullRequest {
             base_branch: Json::required_str(value, &["base", "ref"]).map_err(malformed)?,
             base_sha: Json::required_str(value, &["base", "sha"]).map_err(malformed)?,
             head_branch: Json::required_str(value, &["head", "ref"]).map_err(malformed)?,
+            head_repository: value
+                .pointer("/head/repo/full_name")
+                .and_then(Value::as_str)
+                .map(str::to_string),
             head_sha: Json::required_str(value, &["head", "sha"]).map_err(malformed)?,
             merged_at: Json::optional_time(value, "merged_at").map_err(malformed)?,
         })
@@ -47,6 +52,10 @@ impl RawPullRequest {
 
     pub(crate) fn head_branch(&self) -> &str {
         &self.head_branch
+    }
+
+    pub(crate) fn head_repository(&self) -> Option<&str> {
+        self.head_repository.as_deref()
     }
 
     pub(crate) fn head_sha(&self) -> &str {

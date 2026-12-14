@@ -1,8 +1,10 @@
-use crate::actions::Action;
+use crate::actions::{Action, ActionOutcome};
 
-/// Successfully processed actions within one execution.
+/// Successfully processed actions and their returned identifiers.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct ActionReport {
+    created_pull_requests: Vec<u64>,
+    added_labels: usize,
     pull_request_bodies: usize,
     issue_comments: usize,
     reopened_issues: usize,
@@ -10,13 +12,38 @@ pub(crate) struct ActionReport {
 }
 
 impl ActionReport {
-    pub(crate) fn record(&mut self, action: &Action) {
-        match action {
-            Action::UpdatePullRequestBody { .. } => self.pull_request_bodies += 1,
-            Action::UpsertIssueComment { .. } => self.issue_comments += 1,
-            Action::ReopenIssue { .. } => self.reopened_issues += 1,
-            Action::RemoveIssueLabel { .. } => self.removed_labels += 1,
+    pub(crate) fn record(&mut self, action: &Action, outcome: ActionOutcome) -> Result<(), String> {
+        match (action, outcome) {
+            (Action::CreatePullRequest { .. }, ActionOutcome::PullRequestCreated { number })
+                if number > 0 =>
+            {
+                self.created_pull_requests.push(number);
+            }
+            (Action::AddIssueLabel { .. }, ActionOutcome::Completed) => {
+                self.added_labels += 1;
+            }
+            (Action::UpdatePullRequestBody { .. }, ActionOutcome::Completed) => {
+                self.pull_request_bodies += 1;
+            }
+            (Action::UpsertIssueComment { .. }, ActionOutcome::Completed) => {
+                self.issue_comments += 1;
+            }
+            (Action::ReopenIssue { .. }, ActionOutcome::Completed) => {
+                self.reopened_issues += 1;
+            }
+            (Action::RemoveIssueLabel { .. }, ActionOutcome::Completed) => {
+                self.removed_labels += 1;
+            }
+            _ => {
+                return Err("The forge returned an incompatible action outcome.".to_string());
+            }
         }
+
+        Ok(())
+    }
+
+    pub(crate) fn created_pull_requests(&self) -> &[u64] {
+        &self.created_pull_requests
     }
 
     pub(crate) fn reopened_issues(&self) -> usize {
@@ -28,6 +55,11 @@ impl ActionReport {
     }
 
     pub(crate) fn processed(&self) -> usize {
-        self.pull_request_bodies + self.issue_comments + self.reopened_issues + self.removed_labels
+        self.created_pull_requests.len()
+            + self.added_labels
+            + self.pull_request_bodies
+            + self.issue_comments
+            + self.reopened_issues
+            + self.removed_labels
     }
 }

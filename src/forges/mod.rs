@@ -1,3 +1,4 @@
+mod created_pull_request;
 mod forge;
 mod forge_access;
 mod forge_config;
@@ -22,6 +23,7 @@ mod user_parser;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use self::created_pull_request::CreatedPullRequest;
 pub(crate) use self::forge::Forge;
 pub(crate) use self::forge_access::ForgeAccess;
 pub(crate) use self::forge_config::ForgeConfig;

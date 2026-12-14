@@ -30,6 +30,29 @@ impl CommitRecord {
         })
     }
 
+    /// Transient commit metadata used when a pull request does not yet exist.
+    ///
+    /// Forge identities are unavailable before collection. These records
+    /// are used for rendering only and are never published to scan storage.
+    pub(crate) fn from_git(
+        sha: String,
+        parents: Vec<String>,
+        message: String,
+        authored_at: String,
+        committed_at: String,
+    ) -> Self {
+        Self {
+            short_sha: sha.chars().take(7).collect(),
+            sha,
+            message,
+            author: None,
+            authored_at,
+            committed_at,
+            url: String::new(),
+            parents,
+        }
+    }
+
     pub(crate) fn sha(&self) -> &str {
         &self.sha
     }

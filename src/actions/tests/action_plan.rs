@@ -256,3 +256,164 @@ fn preserves_empty_desired_body() -> Result<(), String> {
 
     Ok(())
 }
+
+#[test]
+fn plans_complete_pull_request_creation() -> Result<(), String> {
+    let executor = RecordingExecutor::default();
+    let mut plan = ActionPlan::new();
+
+    plan.create_pull_request(
+        "Introduce a feature",
+        "dev",
+        "feat/example",
+        "Complete description",
+    )?;
+
+    let report = plan.apply(&executor, "owner/project")?;
+
+    assert_eq!(report.processed(), 1);
+
+    assert_eq!(
+        executor.calls(),
+        vec![(
+            "owner/project".to_string(),
+            Action::CreatePullRequest {
+                title: "Introduce a feature".to_string(),
+                base: "dev".to_string(),
+                head: "feat/example".to_string(),
+                body: "Complete description".to_string(),
+            },
+        )]
+    );
+
+    Ok(())
+}
+
+#[test]
+fn rejects_empty_pull_request_creation_fields() {
+    for (title, base, head, body) in [
+        ("", "dev", "feature", "body"),
+        ("title", "", "feature", "body"),
+        ("title", "dev", "", "body"),
+        ("title", "dev", "feature", ""),
+        ("title", "dev", "feature", "  "),
+    ] {
+        let mut plan = ActionPlan::new();
+
+        assert!(plan.create_pull_request(title, base, head, body).is_err());
+        assert!(plan.is_empty());
+    }
+}
+
+#[test]
+fn rejects_identical_pull_request_branches() {
+    let mut plan = ActionPlan::new();
+
+    assert!(
+        plan.create_pull_request("title", "dev", "dev", "body")
+            .is_err()
+    );
+
+    assert!(plan.is_empty());
+}
+
+#[test]
+fn plans_label_addition() -> Result<(), String> {
+    let executor = RecordingExecutor::default();
+    let mut plan = ActionPlan::new();
+
+    plan.add_issue_label(42, "pull-request");
+
+    let report = plan.apply(&executor, "owner/project")?;
+
+    assert_eq!(report.processed(), 1);
+
+    assert_eq!(
+        executor.calls(),
+        vec![(
+            "owner/project".to_string(),
+            Action::AddIssueLabel {
+                number: 42,
+                label: "pull-request".to_string(),
+            },
+        )]
+    );
+
+    Ok(())
+}
+
+#[test]
+fn preserves_body_and_label_action_order() -> Result<(), String> {
+    let executor = RecordingExecutor::default();
+    let mut plan = ActionPlan::new();
+
+    plan.update_pull_request_body(42, "previous", "updated");
+    plan.add_issue_label(42, "pull-request");
+
+    let report = plan.apply(&executor, "owner/project")?;
+    let calls = executor.calls();
+
+    assert_eq!(report.processed(), 2);
+
+    assert!(matches!(
+        &calls[0].1,
+        Action::UpdatePullRequestBody { number: 42, .. }
+    ));
+
+    assert!(matches!(
+        &calls[1].1,
+        Action::AddIssueLabel { number: 42, .. }
+    ));
+
+    Ok(())
+}
+
+#[test]
+fn reports_created_pull_request_number() -> Result<(), String> {
+    let executor = RecordingExecutor::default();
+    let mut plan = ActionPlan::new();
+
+    plan.create_pull_request("Feature", "dev", "feat/example", "Complete description")?;
+
+    let report = plan.apply(&executor, "owner/project")?;
+
+    assert_eq!(report.created_pull_requests(), &[1]);
+    assert_eq!(report.processed(), 1);
+
+    Ok(())
+}
+
+#[test]
+fn preserves_multiple_creation_results_in_order() -> Result<(), String> {
+    let executor = RecordingExecutor::default();
+    let mut plan = ActionPlan::new();
+
+    plan.create_pull_request("First", "dev", "feat/first", "First body")?;
+    plan.reopen_issue(42);
+    plan.create_pull_request("Second", "dev", "feat/second", "Second body")?;
+
+    let report = plan.apply(&executor, "owner/project")?;
+
+    assert_eq!(report.created_pull_requests(), &[1, 3]);
+    assert_eq!(report.reopened_issues(), 1);
+    assert_eq!(report.processed(), 3);
+
+    Ok(())
+}
+
+#[test]
+fn ordinary_mutations_do_not_create_pull_request_results() -> Result<(), String> {
+    let executor = RecordingExecutor::default();
+    let mut plan = ActionPlan::new();
+
+    plan.reopen_issue(42);
+    plan.add_issue_label(42, "pull-request");
+    plan.remove_issue_label(42, "done-in-dev");
+
+    let report = plan.apply(&executor, "owner/project")?;
+
+    assert!(report.created_pull_requests().is_empty());
+    assert_eq!(report.processed(), 3);
+
+    Ok(())
+}

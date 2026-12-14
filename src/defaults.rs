@@ -146,3 +146,17 @@ pub(crate) const NO_NEUTRALIZATION_MESSAGE: &str =
 pub(crate) const NEUTRALIZATION_MESSAGE: &str =
     "Non-compliant issue references were neutralized to prevent incorrect auto-close.";
 pub(crate) const RESTORE_AUTO_CLOSE_HELP: &str = "\nHow to restore standard auto-close:\n- Fix issue required fields/title contract if applicable.\n- Remove or adjust `Reopen #...` for issues that should close now.\n- Remove `rejected` from closure lines in the PR body.";
+
+pub(crate) const REFRESH_PR_VALIDATION: &str = "refresh-pr-validation";
+pub(crate) const RESOLVE_WORKFLOW_RUN_PR: &str = "resolve-workflow-run-pr";
+
+pub(crate) const REFRESH_PR_VALIDATION_HELP: &str = "Usage: automation refresh-pr-validation --pr <number> [--repo <owner/repo>] [--worktree <path>]";
+
+pub(crate) const RESOLVE_WORKFLOW_RUN_PR_HELP: &str =
+    "Usage: automation resolve-workflow-run-pr [--event-path <path>]";
+
+pub(crate) const CREATE_PULL_REQUEST: &str = "create-pull-request";
+
+pub(crate) const CREATE_PULL_REQUEST_HELP: &str = "Usage: automation create-pull-request --title <title> --base <branch> --head <branch> [--repo <owner/repo>] [--worktree <path>]";
+
+pub(crate) const AUTOMATED_PULL_REQUEST_LABEL: &str = "pull-request";

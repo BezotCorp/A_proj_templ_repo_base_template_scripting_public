@@ -1,6 +1,6 @@
 use std::cell::RefCell;
 
-use crate::actions::{Action, ActionExecutor};
+use crate::actions::{Action, ActionExecutor, ActionOutcome};
 
 #[derive(Default)]
 pub(in crate::actions::tests) struct RecordingExecutor {
@@ -22,7 +22,7 @@ impl RecordingExecutor {
 }
 
 impl ActionExecutor for RecordingExecutor {
-    fn execute(&self, repo: &str, action: &Action) -> Result<(), String> {
+    fn execute(&self, repo: &str, action: &Action) -> Result<ActionOutcome, String> {
         let mut calls = self.calls.borrow_mut();
         let index = calls.len();
 
@@ -32,6 +32,13 @@ impl ActionExecutor for RecordingExecutor {
             return Err("Execution failed.".to_string());
         }
 
-        Ok(())
+        match action {
+            Action::CreatePullRequest { .. } => {
+                let number = u64::try_from(index).map_err(|error| error.to_string())? + 1;
+
+                Ok(ActionOutcome::PullRequestCreated { number })
+            }
+            _ => Ok(ActionOutcome::Completed),
+        }
     }
 }

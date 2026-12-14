@@ -3,10 +3,12 @@ use std::process;
 use crate::automation::{Command, CommandContext};
 use crate::cli::CommandArgs;
 use crate::constants::{FLAG_HELP, FLAG_HELP_SHORT};
+use crate::defaults::CREATE_PULL_REQUEST;
 use crate::defaults::{
     AUTO_ADD_CLOSES, AUTOMATION_BRANCH, CLOSURE_NEUTRALIZER, CLOSURE_NEUTRALIZER_REEVALUATE,
     CLOSURE_NEUTRALIZER_SKIP_CHECK, DIRECTIVE_CONFLICT_GUARD, GENERATE_PR_DESCRIPTION,
-    GUARD_PR_BODY_CONTRACT, HELP, IDENTITY_LINK, REOPEN_ON_DEV, RESOLVE_PR_BODY_CONTEXT, SCAN,
+    GUARD_PR_BODY_CONTRACT, HELP, IDENTITY_LINK, REFRESH_PR_VALIDATION, REOPEN_ON_DEV,
+    RESOLVE_PR_BODY_CONTEXT, RESOLVE_WORKFLOW_RUN_PR, SCAN,
 };
 
 // ---------------------------------------------------------------------------
@@ -60,10 +62,13 @@ impl AutomationCli {
         use crate::automation::AutoAddCloses;
         use crate::automation::BodyContract;
         use crate::automation::ClosureNeutralizer;
+        use crate::automation::CreatePullRequest;
         use crate::automation::DirectiveConflictGuard;
         use crate::automation::IdentityLink;
         use crate::automation::IssueReopenOnDev;
+        use crate::automation::RefreshPrValidation;
         use crate::automation::RepoScanner;
+        use crate::automation::ResolveWorkflowRunPr;
 
         match name {
             CLOSURE_NEUTRALIZER
@@ -74,6 +79,9 @@ impl AutomationCli {
                 Some(Box::new(BodyContract::new(context)))
             }
             REOPEN_ON_DEV => Some(Box::new(IssueReopenOnDev::new(context))),
+            REFRESH_PR_VALIDATION => Some(Box::new(RefreshPrValidation::new(context))),
+            RESOLVE_WORKFLOW_RUN_PR => Some(Box::new(ResolveWorkflowRunPr::new(context))),
+            CREATE_PULL_REQUEST => Some(Box::new(CreatePullRequest::new(context))),
             SCAN => Some(Box::new(RepoScanner::new(context))),
             AUTO_ADD_CLOSES => Some(Box::new(AutoAddCloses::new(context))),
             IDENTITY_LINK => Some(Box::new(IdentityLink::new(context))),
@@ -85,6 +93,9 @@ impl AutomationCli {
         println!("Usage: automation <subcommand> [options]");
         println!();
         println!("Available subcommands:");
+        println!("  {CREATE_PULL_REQUEST}    Create or synchronize a pull request");
+        println!("  {REFRESH_PR_VALIDATION}    Refresh the validation gate of a pull request");
+        println!("  {RESOLVE_WORKFLOW_RUN_PR}    Resolve a workflow run pull request");
         println!("  {CLOSURE_NEUTRALIZER}    Neutralize invalid closure refs");
         println!("  {CLOSURE_NEUTRALIZER_REEVALUATE}    Re-evaluate refs after issue edits");
         println!(

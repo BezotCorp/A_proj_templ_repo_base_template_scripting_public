@@ -36,6 +36,11 @@ impl HttpExchange {
         }
     }
 
+    pub(in crate::forges::forge_config::tests) fn with_response(mut self, response: Value) -> Self {
+        self.response = response;
+        self
+    }
+
     pub(in crate::forges::forge_config::tests) fn with_status(mut self, status: u16) -> Self {
         self.status = status;
         self

@@ -1,3 +1,4 @@
+use crate::actions::ActionPlan;
 use crate::automation::{AutomationContext, Command, CommandContext};
 use crate::constants::{FLAG_GH_CURRENT_BODY, FLAG_GH_PREVIOUS_BODY, GITHUB_OUTPUT_SKIP};
 use crate::defaults::{
@@ -40,10 +41,11 @@ impl ClosureNeutralizer<'_> {
         let automation = AutomationContext::new(self.context.args())?;
         let item = automation.item()?;
         let item_number = automation.item_number();
-        let plan = NeutralizationPlan::new(item, |number| automation.issue(number))?;
-        let github = self.context.github()?;
+        let neutralization = NeutralizationPlan::new(item, |number| automation.issue(number))?;
+        let mut plan = ActionPlan::new();
 
-        plan.apply(&github, &repo)?;
+        neutralization.append_actions(&mut plan);
+        self.context.apply(&repo, &plan)?;
         println!("Closure neutralization evaluated for PR #{item_number}.");
 
         Ok(())
@@ -54,7 +56,7 @@ impl ClosureNeutralizer<'_> {
         let issue_number = self.context.args().resolve_issue_number()?;
         let issue_key = format!("{PREFIX_ISSUE_AND_PR}{issue_number}");
         let cache = ScanLoader::load(self.context.args())?;
-        let github = self.context.github()?;
+        let mut plan = ActionPlan::new();
         let mut evaluated = 0usize;
 
         for item in cache.open_pull_requests() {
@@ -62,10 +64,13 @@ impl ClosureNeutralizer<'_> {
                 continue;
             }
 
-            let plan = NeutralizationPlan::new(item, |number| cache.issue(number))?;
-            plan.apply(&github, &repo)?;
+            let neutralization = NeutralizationPlan::new(item, |number| cache.issue(number))?;
+
+            neutralization.append_actions(&mut plan);
             evaluated += 1;
         }
+
+        self.context.apply(&repo, &plan)?;
 
         if evaluated == 0 {
             println!("No open PRs found referencing issue #{issue_number}.");

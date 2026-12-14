@@ -1,12 +1,12 @@
 use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::actions::ActionPlan;
 use crate::constants::LABEL_REQUIRED_MISSING;
 use crate::defaults::{
     CLOSE_KEY, MISSING_LABEL_REASON, NEUTRALIZATION_HEADING, NEUTRALIZATION_MESSAGE,
     NO_NEUTRALIZATION_MESSAGE, RESTORE_AUTO_CLOSE_HELP,
 };
-use crate::forges::GithubApi;
 use crate::records::IssueRecord;
 use crate::records::PullRequestRecord;
 use crate::regex::{ISSUE_REF_REGEX, captured_numbers, compiled};
@@ -54,19 +54,15 @@ impl<'pr> NeutralizationPlan<'pr> {
         })
     }
 
-    pub(crate) fn apply(&self, github: &GithubApi, repo: &str) -> Result<(), String> {
+    pub(crate) fn append_actions(&self, plan: &mut ActionPlan) {
         let item_number = self.item.metadata().number();
-        if self.body != self.item.body() {
-            github.update_pull_request_body(repo, item_number, &self.body)?;
-        }
+
+        plan.update_pull_request_body(item_number, self.item.body(), &self.body);
 
         let marker = self.comment_marker();
-        github.upsert_issue_comment_by_marker(
-            repo,
-            item_number,
-            &marker,
-            &self.render_comment(&marker),
-        )
+        let body = self.render_comment(&marker);
+
+        plan.upsert_issue_comment(item_number, &marker, &body);
     }
 
     fn render_comment(&self, marker: &str) -> String {

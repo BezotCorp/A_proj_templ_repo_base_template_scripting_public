@@ -1,3 +1,4 @@
+use crate::actions::ActionPlan;
 use crate::automation::AutomationContext;
 use crate::automation::Command;
 use crate::automation::CommandContext;
@@ -22,16 +23,17 @@ impl Command for DirectiveConflictGuard<'_> {
         let item = automation.item()?;
         let report = DirectiveReport::new(&automation)?;
         let next_body = report.updated_body(item.body());
-        let github = self.context.github()?;
+        let mut plan = ActionPlan::new();
 
-        if next_body != item.body() {
-            github.update_pull_request_body(&repo, item_number, &next_body)?;
-        }
+        plan.update_pull_request_body(item_number, item.body(), &next_body);
 
         if let Some(comment_body) = report.comment_body(item_number) {
             let marker = DirectiveReport::comment_marker(item_number);
-            github.upsert_issue_comment_by_marker(&repo, item_number, &marker, &comment_body)?;
+
+            plan.upsert_issue_comment(item_number, &marker, &comment_body);
         }
+
+        self.context.apply(&repo, &plan)?;
 
         println!("{DIRECTIVE_CONFLICT_GUARD_EVALUATED}{item_number}.");
 

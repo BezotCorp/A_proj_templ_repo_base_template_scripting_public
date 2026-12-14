@@ -53,6 +53,10 @@ impl GithubApi {
             .find(|comment| comment.contains_marker(marker));
 
         if let Some(comment) = existing {
+            if comment.body() == body {
+                return Ok(());
+            }
+
             return self
                 .transport
                 .patch(

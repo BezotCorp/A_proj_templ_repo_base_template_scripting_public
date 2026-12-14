@@ -1,3 +1,4 @@
+use crate::actions::ActionPlan;
 use crate::automation::Command;
 use crate::automation::CommandContext;
 use crate::defaults::AUTO_ADD_CLOSES_HELP;
@@ -51,14 +52,16 @@ impl<'a> Command for AutoAddCloses<'a> {
         }
 
         let updated = block.apply_to(pr.body())?;
-        if updated == pr.body() {
+        let mut plan = ActionPlan::new();
+
+        plan.update_pull_request_body(pr_number, pr.body(), &updated);
+
+        if plan.is_empty() {
             println!("PR #{pr_number}: body already up-to-date.");
             return Ok(());
         }
 
-        self.context
-            .github()?
-            .update_pull_request_body(&repo, pr_number, &updated)?;
+        self.context.apply(&repo, &plan)?;
         println!("PR #{pr_number}: updated body with auto-managed Closes refs.");
 
         Ok(())

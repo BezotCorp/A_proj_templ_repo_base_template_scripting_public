@@ -11,6 +11,10 @@ impl IssueComment {
         self.id
     }
 
+    pub(crate) fn body(&self) -> &str {
+        &self.body
+    }
+
     pub(crate) fn contains_marker(&self, marker: &str) -> bool {
         self.body.contains(marker)
     }

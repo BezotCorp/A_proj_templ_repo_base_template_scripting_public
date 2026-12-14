@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::actions::ActionPlan;
 use crate::automation::{
     AutomationContext, BreakingChangeAnalysis, BreakingScopeResolver, Command, CommandContext,
 };
@@ -71,12 +72,15 @@ impl BodyContract<'_> {
         let body = self.build_body(item)?;
 
         if self.context.args().has_flag(FLAG_GH_WRITE_PR) {
-            if body != item.body() {
-                let github = self.context.github()?;
-                github.update_pull_request_body(&repo, automation.item_number(), &body)?;
-                println!("Updated PR body: #{}", automation.item_number());
-            } else {
+            let mut plan = ActionPlan::new();
+
+            plan.update_pull_request_body(automation.item_number(), item.body(), &body);
+
+            if plan.is_empty() {
                 println!("PR body already up-to-date: #{}", automation.item_number());
+            } else {
+                self.context.apply(&repo, &plan)?;
+                println!("Updated PR body: #{}", automation.item_number());
             }
         } else {
             println!("{body}");

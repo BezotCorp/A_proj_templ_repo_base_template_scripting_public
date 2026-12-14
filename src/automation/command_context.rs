@@ -1,3 +1,4 @@
+use crate::actions::{ActionPlan, ActionReport};
 use crate::cli::CommandArgs;
 use crate::commands::GitCli;
 use crate::forges::{ForgeConfig, GithubApi};
@@ -23,8 +24,14 @@ impl CommandContext {
         &self.git
     }
 
-    pub(crate) fn github(&self) -> Result<GithubApi, String> {
+    pub(crate) fn apply(&self, repo: &str, plan: &ActionPlan) -> Result<ActionReport, String> {
+        if plan.is_empty() {
+            return Ok(ActionReport::default());
+        }
+
         let config = ForgeConfig::from_args(&self.args)?;
-        GithubApi::new(&config)
+        let executor = GithubApi::new(&config)?;
+
+        plan.apply(&executor, repo)
     }
 }

@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use crate::actions::ActionPlan;
 use crate::automation::{AutomationContext, Command, CommandContext};
 use crate::constants::{FLAG_GH_LABEL, LABEL_DONE_IN_DEV, PATH_ISSUES};
 use crate::defaults::{DEFAULT_DEVELOPMENT_BRANCH, ISSUE_REOPEN_ON_DEV_HELP};
@@ -45,9 +46,7 @@ impl Command for IssueReopenOnDev<'_> {
         }
 
         let reopen_refs = Self::collect_reopen_refs(&automation)?;
-        let github = self.context.github()?;
-        let mut reopened = 0usize;
-        let mut labels_removed = 0usize;
+        let mut plan = ActionPlan::new();
 
         for issue_number in reopen_refs {
             let Some(issue) = automation.issue(issue_number) else {
@@ -56,15 +55,17 @@ impl Command for IssueReopenOnDev<'_> {
             };
 
             if !issue.metadata().is_open() {
-                github.reopen_issue(&repo, issue_number)?;
-                reopened += 1;
+                plan.reopen_issue(issue_number);
             }
 
             if issue.metadata().has_label(&label) {
-                github.remove_issue_label(&repo, issue_number, &label)?;
-                labels_removed += 1;
+                plan.remove_issue_label(issue_number, &label);
             }
         }
+
+        let report = self.context.apply(&repo, &plan)?;
+        let reopened = report.reopened_issues();
+        let labels_removed = report.removed_labels();
 
         println!(
             "Reopen-on-dev complete for PR #{item_number}: {reopened} issue(s) reopened, {labels_removed} label(s) removed."

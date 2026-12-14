@@ -6,7 +6,7 @@ use crate::forges::{
     Forge, ForgeError, PullScope, RawCommit, RawIssue, RawItemMeta, RawPullCommits, RawPullRequest,
 };
 use crate::format::Timestamp;
-use crate::scan::{CollectedCommits, CollectedPull, RawCollection, ScanData};
+use crate::scan::{CollectedCommits, CollectedPull, PullCommitFallback, RawCollection, ScanData};
 
 /// Fetches from the forge what is needed to bring `previous` up to date
 /// (or everything, when there is no previous data).
@@ -97,6 +97,8 @@ impl<'a> Collector<'a> {
                 }
             };
 
+        let mut fallback = PullCommitFallback::new(self.forge, self.repo);
+
         pulls
             .into_iter()
             .map(|raw| {
@@ -107,7 +109,9 @@ impl<'a> Collector<'a> {
                 let commits = if reusable {
                     CollectedCommits::Reuse
                 } else {
-                    CollectedCommits::Fetched(self.pull_commits(number)?)
+                    let listing = self.pull_commits(number)?;
+                    let commits = fallback.complete(&raw, listing)?;
+                    CollectedCommits::Fetched(commits)
                 };
                 Ok(CollectedPull::new(raw, commits))
             })

@@ -194,6 +194,64 @@ impl GitStore {
         builder.create(path)
     }
 
+    /// Return the commits reachable from head but not from base.
+    ///
+    /// Both revisions are immutable object identifiers supplied by the forge.
+    /// No working tree, branch checkout or local repository is involved.
+    pub(crate) fn commit_range(&self, base: &str, head: &str) -> Result<Vec<String>, String> {
+        Self::check_commit_id(base)?;
+        Self::check_commit_id(head)?;
+
+        if base.len() != head.len() {
+            return Err("Inconsistent Git object identifier lengths.".to_string());
+        }
+
+        if base == head {
+            return Ok(Vec::new());
+        }
+
+        self.git(
+            &[
+                "fetch",
+                "--quiet",
+                "--no-tags",
+                "--no-write-fetch-head",
+                "--filter=tree:0",
+                GIT_REMOTE_NAME,
+                base,
+                head,
+            ],
+            &[],
+            None,
+        )?;
+
+        let range = format!("{base}..{head}");
+
+        let output = self.git(
+            &["rev-list", "--topo-order", "--reverse", &range, "--"],
+            &[],
+            None,
+        )?;
+
+        let listing = Self::text(&output)?;
+
+        listing
+            .lines()
+            .map(|sha| {
+                Self::check_commit_id(sha)?;
+                Ok(sha.to_string())
+            })
+            .collect()
+    }
+
+    fn check_commit_id(value: &str) -> Result<(), String> {
+        if matches!(value.len(), 40 | 64) && value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Ok(());
+        }
+
+        Err("Invalid Git commit identifier.".to_string())
+    }
+
     fn fetch_branch(&self, branch: &str) -> Result<Option<String>, String> {
         if self.remote_tip(branch)?.is_none() {
             return Ok(None);

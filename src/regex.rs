@@ -52,11 +52,27 @@ pub(crate) static BREAKING_CHANGE_CHECKBOX_REGEX: LazyRegex =
 pub(crate) static BREAKING_CHANGE_LABEL_REGEX: LazyRegex =
     LazyLock::new(|| Regex::new(r"(?im)^\s*breaking[\s_-]*change\s*:"));
 
-pub(crate) static BREAKING_CHANGE_NEGATIVE_REGEX: LazyRegex =
-    LazyLock::new(|| Regex::new(r"(?i)\b(?:no|without)\s+breaking[\s_-]*changes?\b"));
+pub(crate) static BREAKING_CHANGE_NEGATIVE_REGEX: LazyRegex = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:no|without|not\s+a|not\s+an)\s+breaking[\s_-]*changes?\b")
+});
 
 pub(crate) static BREAKING_CONVENTIONAL_COMMIT_REGEX: LazyRegex =
     LazyLock::new(|| Regex::new(r"(?i)^\s*[a-z][a-z0-9_-]*(?:\([a-z0-9_.,/\-]+\))?!:\s+"));
+
+pub(crate) static BREAKING_SCOPE_SUBJECT_REGEX: LazyRegex =
+    LazyLock::new(|| Regex::new(r"(?i)^[a-z][a-z0-9_-]*\(([a-z0-9_.,/\-]+)\)!?:\s+"));
+
+pub(crate) static BREAKING_CHANGE_MARKER_REGEX: LazyRegex = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)^\s*(?:\[breaking(?:[ _-]+change)?\](?:\s+.*)?|breaking(?:[ _-]+changes?)?(?:\s*$|\s*:\s*.+$))",
+    )
+});
+
+pub(crate) static BREAKING_CHANGE_DISABLED_REGEX: LazyRegex = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)^\s*(?:breaking[ _-]*changes?|breaking)\s*:\s*(?:no|none|false|n/a|0|not applicable)\s*[.!]?\s*$",
+    )
+});
 
 pub(crate) static CLOSURE_REFERENCE_REGEX: LazyRegex = LazyLock::new(|| {
     Regex::new(r"(?i)(?:closes|fixes)[[:space:]]+(?:rejected[[:space:]]+)?(#[0-9]+)")

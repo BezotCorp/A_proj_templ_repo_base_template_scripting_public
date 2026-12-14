@@ -103,6 +103,18 @@ impl PullRequestRecord {
         self.targets_dev
     }
 
+    pub(crate) fn base_sha(&self) -> &str {
+        &self.base_sha
+    }
+
+    pub(crate) fn head_sha(&self) -> &str {
+        &self.head_sha
+    }
+
+    pub(crate) fn commits_complete(&self) -> bool {
+        self.commits_complete
+    }
+
     pub(crate) fn commits(&self) -> &[CommitRecord] {
         &self.commits
     }

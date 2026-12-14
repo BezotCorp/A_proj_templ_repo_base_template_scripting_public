@@ -1,14 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::automation::{AutomationContext, Command, CommandContext};
+use crate::automation::{
+    AutomationContext, BreakingChangeAnalysis, BreakingScopeResolver, Command, CommandContext,
+};
 use crate::constants::{
     FLAG_GH_BASE, FLAG_GH_HEAD, FLAG_GH_WORKTREE, FLAG_GH_WRITE_PR, GITHUB_OUTPUT_BASE_REF,
     GITHUB_OUTPUT_HEAD_REF, GITHUB_OUTPUT_PR_NUMBER, GITHUB_OUTPUT_SKIP,
 };
 use crate::defaults::{
-    BODY_CONTRACT_HELP, BREAKING_CHANGE_GATE, CHANGE_FOOTPRINT_LIMIT, CLOSE_KEY,
-    CLOSED_ISSUES_HEADING, DEFAULT_REMOTE, DEFAULT_WORKTREE, GENERATE_PR_DESCRIPTION,
-    GUARD_PR_BODY_CONTRACT, MERGE_PR_PREFIX, NO_BREAKING_CHANGE_GATE, NO_CHANGED_FILES,
+    BODY_CONTRACT_HELP, CHANGE_FOOTPRINT_LIMIT, CLOSE_KEY, CLOSED_ISSUES_HEADING, DEFAULT_WORKTREE,
+    GENERATE_PR_DESCRIPTION, GUARD_PR_BODY_CONTRACT, MERGE_PR_PREFIX, NO_CHANGED_FILES,
     NO_KEY_CHANGES, NO_REOPENED_ISSUES, NO_RESOLVED_ISSUES, PR_BODY_MISMATCH, REOPEN_KEY,
     REOPENED_ISSUES_HEADING, RESOLVE_PR_BODY_CONTEXT,
 };
@@ -110,31 +111,31 @@ impl BodyContract<'_> {
             .unwrap_or_else(|| item.head_branch().to_owned());
         (base_ref, head_ref)
     }
+
     fn build_body(&self, item: &PullRequestRecord) -> Result<String, String> {
         let (base_ref, head_ref) = self.branch_refs(item);
-        let validation_gate = Self::render_validation_gate(item.commits());
+        if !item.commits_complete() {
+            return Err(
+                "Cannot generate a reliable PR body from an incomplete commit list.".to_string(),
+            );
+        }
+
+        let worktree = self
+            .context
+            .args()
+            .extract_flag_value(FLAG_GH_WORKTREE)
+            .unwrap_or_else(|_| DEFAULT_WORKTREE.to_string());
+
+        let mut resolver = BreakingScopeResolver::new(self.context.git(), &worktree);
+        let analysis = BreakingChangeAnalysis::analyze(item.commits(), &mut resolver)?;
+        let validation_gate = analysis.render();
         let issue_outcomes = Self::render_issue_outcomes(item)?;
         let key_changes = Self::render_key_changes(item.commits());
-        let footprint = self.render_change_footprint(&base_ref, &head_ref);
+        let footprint = self.render_change_footprint(&worktree, item)?;
 
         Ok(format!(
             "### Description\n\nThis pull request merges the `{head_ref}` branch into `{base_ref}` and summarizes resolved issues and notable changes.\n\n{validation_gate}\n\n### Issue Outcomes\n\n{issue_outcomes}\n\n### Key Changes\n\n{key_changes}\n\n#### Change Footprint\n\n{footprint}"
         ))
-    }
-
-    fn render_validation_gate(commits: &[CommitRecord]) -> String {
-        let breaking = commits.iter().any(|commit| {
-            commit
-                .message()
-                .to_ascii_lowercase()
-                .contains("breaking change")
-        });
-
-        if breaking {
-            BREAKING_CHANGE_GATE.to_string()
-        } else {
-            NO_BREAKING_CHANGE_GATE.to_string()
-        }
     }
 
     fn render_issue_outcomes(item: &PullRequestRecord) -> Result<String, String> {
@@ -214,28 +215,32 @@ impl BodyContract<'_> {
         }
     }
 
-    fn render_change_footprint(&self, base_ref: &str, head_ref: &str) -> String {
-        let worktree = self
-            .context
-            .args()
-            .extract_flag_value(FLAG_GH_WORKTREE)
-            .unwrap_or_else(|_| DEFAULT_WORKTREE.to_string());
-        let range = format!("{DEFAULT_REMOTE}/{base_ref}..{DEFAULT_REMOTE}/{head_ref}");
-        let files = self
-            .context
-            .git()
-            .diff_name_only(&worktree, &range)
-            .unwrap_or_default();
+    fn render_change_footprint(
+        &self,
+        worktree: &str,
+        item: &PullRequestRecord,
+    ) -> Result<String, String> {
+        let files =
+            self.context
+                .git()
+                .pull_request_files(worktree, item.base_sha(), item.head_sha())?;
 
         if files.is_empty() {
-            return NO_CHANGED_FILES.to_string();
+            return Ok(NO_CHANGED_FILES.to_string());
         }
 
-        files
+        let remaining = files.len().saturating_sub(CHANGE_FOOTPRINT_LIMIT);
+
+        let mut lines = files
             .into_iter()
             .take(CHANGE_FOOTPRINT_LIMIT)
             .map(|file| format!("- `{file}`"))
-            .collect::<Vec<_>>()
-            .join("\n")
+            .collect::<Vec<_>>();
+
+        if remaining > 0 {
+            lines.push(format!("- {remaining} additional file(s)"));
+        }
+
+        Ok(lines.join("\n"))
     }
 }

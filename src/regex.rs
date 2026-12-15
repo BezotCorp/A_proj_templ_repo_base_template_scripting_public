@@ -22,6 +22,12 @@ pub(crate) fn captured_numbers(regex: &Regex, text: &str, group: usize) -> BTree
         .collect()
 }
 
+pub(crate) static MANAGED_CLOSURE_REGEX: LazyRegex = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)(?P<prefix>^|[^\w-])(?P<keyword>closes)(?P<space>[ \t]+)(?P<rejected>rejected[ \t]+)?#(?P<number>[1-9][0-9]*)\b(?P<marker>[ \t]*<!-- automation-rejected:(?P<owner>[1-9][0-9]*) -->)?",
+    )
+});
+
 pub(crate) static ISSUE_REF_REGEX: LazyRegex = LazyLock::new(|| {
     Regex::new(r"(?i)(?:^|[^\w-])(closes)\b[ \t]+(rejected[ \t]+)?[^#\s]*#([1-9][0-9]*)\b")
 });

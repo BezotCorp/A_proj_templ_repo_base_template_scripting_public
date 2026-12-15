@@ -24,6 +24,11 @@ pub(crate) enum Action {
         marker: String,
         body: String,
     },
+    UpdateExistingIssueComment {
+        number: u64,
+        marker: String,
+        body: String,
+    },
     ReopenIssue {
         number: u64,
     },

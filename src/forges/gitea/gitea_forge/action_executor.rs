@@ -74,6 +74,17 @@ impl ActionExecutor for GiteaForge {
                         format!("Failed to synchronize Gitea comment on #{number}: {error}")
                     })?;
             }
+            Action::UpdateExistingIssueComment {
+                number,
+                marker,
+                body,
+            } => {
+                IssueComment::update_existing(self, repo, *number, marker, body).map_err(
+                    |error| {
+                        format!("Failed to update existing Gitea comment on #{number}: {error}")
+                    },
+                )?;
+            }
             Action::ReopenIssue { number } => {
                 self.transport
                     .patch(
@@ -83,10 +94,11 @@ impl ActionExecutor for GiteaForge {
                     .map_err(|error| format!("Failed to reopen Gitea issue #{number}: {error}"))?;
             }
             Action::RemoveIssueLabel { number, label } => {
-                self.remove_label_by_name(repo, *number, label)
+                return self
+                    .remove_label_by_name(repo, *number, label)
                     .map_err(|error| {
                         format!("Failed to remove a label from Gitea issue #{number}: {error}")
-                    })?;
+                    });
             }
         }
 
@@ -244,14 +256,37 @@ impl GiteaForge {
         )
     }
 
-    fn remove_label_by_name(&self, repo: &str, number: u64, label: &str) -> Result<(), ForgeError> {
+    fn remove_label_by_name(
+        &self,
+        repo: &str,
+        number: u64,
+        label: &str,
+    ) -> Result<ActionOutcome, ForgeError> {
         if label.trim().is_empty() {
             return Err(ForgeError::malformed("Empty Gitea label name"));
         }
 
         let path = format!("repos/{repo}/issues/{number}/labels");
-        let listing = format!("{path}?limit={DEFAULT_PER_PAGE}");
 
+        let Some(id) = self.issue_label_id(&path, label)? else {
+            return Ok(ActionOutcome::IssueLabelAlreadyAbsent);
+        };
+
+        match self.transport.delete(&format!("{path}/{id}")) {
+            Ok(()) => Ok(ActionOutcome::Completed),
+            Err(error) if error.is_not_found() => {
+                if self.issue_label_id(&path, label)?.is_none() {
+                    return Ok(ActionOutcome::IssueLabelAlreadyAbsent);
+                }
+
+                Err(error)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    fn issue_label_id(&self, path: &str, label: &str) -> Result<Option<u64>, ForgeError> {
+        let listing = format!("{path}?limit={DEFAULT_PER_PAGE}");
         let mut target = None;
 
         self.transport.pages(&listing, &mut |page| {
@@ -259,6 +294,7 @@ impl GiteaForge {
                 let name = candidate
                     .get("name")
                     .and_then(Value::as_str)
+                    .filter(|value| !value.trim().is_empty())
                     .ok_or_else(|| ForgeError::malformed("Gitea label without a name"))?;
 
                 if name != label {
@@ -273,12 +309,7 @@ impl GiteaForge {
             Ok(ControlFlow::Continue(()))
         })?;
 
-        if let Some(id) = target {
-            self.transport
-                .delete_allow_not_found(&format!("{path}/{id}"))?;
-        }
-
-        Ok(())
+        Ok(target)
     }
 }
 

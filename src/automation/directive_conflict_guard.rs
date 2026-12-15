@@ -24,13 +24,8 @@ impl Command for DirectiveConflictGuard<'_> {
         let next_body = report.updated_body(item.body())?;
         let mut plan = ActionPlan::new();
 
+        report.schedule_comment(item_number, item.body(), &mut plan)?;
         plan.update_pull_request_body(item_number, item.body(), &next_body);
-
-        if let Some(comment_body) = report.comment_body(item_number) {
-            let marker = DirectiveReport::comment_marker(item_number);
-
-            plan.upsert_issue_comment(item_number, &marker, &comment_body);
-        }
 
         self.context.apply(&repo, &plan)?;
 

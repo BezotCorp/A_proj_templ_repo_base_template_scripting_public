@@ -168,3 +168,71 @@ resolution and state transitions.
 
 See [Repository orchestration](repository-orchestration.md) for event
 dispatch, reconciliation, configuration and failure recovery.
+
+## Existing managed comment updates
+
+`UpdateExistingIssueComment` requests an update to a managed comment owned
+by the authenticated automation account.
+
+The executor validates the target, marker and replacement body before
+searching the available comment pages.
+
+- An owned comment with different content receives a PATCH request.
+- An owned comment with identical content requires no mutation.
+- Missing comments require no mutation.
+- Comments owned by other accounts remain unchanged.
+- Comments without an identifiable author are skipped.
+
+The operation never creates a comment. A completed action indicates that
+the synchronization policy was satisfied, including successful no-op cases.
+
+`UpsertIssueComment` remains available for notifications that must exist
+while an active condition requires developer attention.
+
+## Concurrent issue deletion
+
+Issue lifecycle actions can encounter a resource that disappeared after
+repository collection.
+
+GitHub issue mutations returning HTTP 404 or 410 trigger a targeted read
+of the affected issue. A confirmed HTTP 410 response from that read
+produces an `IssueDeleted` outcome.
+
+A failed verification, ambiguous HTTP 404, permission failure or
+unexpected response remains an execution error.
+
+Once deletion is confirmed, the action plan skips subsequent lifecycle
+mutations for the same issue and continues processing independent targets.
+
+The deletion decision is local to the current execution plan. The
+reconciliation executor requests a complete inventory rebuild after a
+successful plan that encountered deleted issues.
+
+## Concurrent label removal
+
+A failed label removal returning HTTP 404 requires verification.
+
+GitHub checks the current labels of the identified issue. Gitea repeats
+the paginated label lookup. A confirmed absence produces an
+`IssueLabelAlreadyAbsent` outcome.
+
+If the label remains present or verification fails, the action remains
+unsuccessful.
+
+Gitea does not infer issue deletion from an ambiguous HTTP 404 response.
+
+## Action accounting
+
+The execution report separates completed mutations from handled lifecycle
+conditions.
+
+| Outcome                   | Accounting                                             |
+| ------------------------- | ------------------------------------------------------ |
+| `Completed`               | Completed action of the requested kind                 |
+| `IssueDeleted`            | Skipped lifecycle action for a confirmed deleted issue |
+| `IssueLabelAlreadyAbsent` | Label removal requiring no additional mutation         |
+
+Processed actions include handled outcomes. Reopened issue and removed
+label counters exclude skipped lifecycle actions and already absent labels.
+
+Successful issue mutations require no additional verification request.

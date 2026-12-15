@@ -1,6 +1,6 @@
 use serde_json::json;
 
-use crate::actions::{Action, ActionExecutor, ActionPlan};
+use crate::actions::{Action, ActionExecutor, ActionOutcome, ActionPlan};
 use crate::defaults::DEFAULT_PER_PAGE;
 use crate::forges::ForgeKind;
 use crate::forges::forge_config::tests::{HttpExchange, HttpServer, config};
@@ -290,6 +290,7 @@ fn accepts_concurrently_removed_labels() -> Result<(), String> {
                 None,
             )
             .with_status(404),
+            HttpExchange::get(&labels_path(42), json!([])),
         ],
     )?;
 
@@ -662,6 +663,261 @@ fn rejects_conflicting_pull_request_merge() -> Result<(), String> {
     let executor = executor(&server)?;
 
     assert!(plan.apply(executor.as_ref(), REPO).is_err());
+
+    server.finish()
+}
+
+fn existing_comment_action(number: u64) -> Action {
+    Action::UpdateExistingIssueComment {
+        number,
+        marker: MARKER.to_string(),
+        body: BODY.to_string(),
+    }
+}
+
+#[test]
+fn existing_comment_update_never_creates_a_missing_comment() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Gitea,
+        vec![HttpExchange::get(&comments_path(42), json!([]))],
+    )?;
+
+    executor(&server)?.execute(REPO, &existing_comment_action(42))?;
+
+    server.finish()
+}
+
+#[test]
+fn existing_comment_update_preserves_foreign_comments() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Gitea,
+        vec![
+            HttpExchange::get(
+                &comments_path(42),
+                json!([{
+                    "id": 91,
+                    "body": "<!-- managed -->\nForeign comment",
+                    "user": { "id": 8 }
+                }]),
+            ),
+            HttpExchange::get("/api/v1/user", json!({ "id": 7 })),
+        ],
+    )?;
+
+    executor(&server)?.execute(REPO, &existing_comment_action(42))?;
+
+    server.finish()
+}
+
+#[test]
+fn existing_comment_update_patches_an_owned_comment() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Gitea,
+        vec![
+            HttpExchange::get(
+                &comments_path(42),
+                json!([{
+                    "id": 91,
+                    "body": "<!-- managed -->\nPrevious",
+                    "user": { "id": 7 }
+                }]),
+            ),
+            HttpExchange::get("/api/v1/user", json!({ "id": 7 })),
+            HttpExchange::mutation(
+                "PATCH",
+                "/api/v1/repos/owner/project/issues/comments/91",
+                Some(json!({ "body": BODY })),
+            ),
+        ],
+    )?;
+
+    executor(&server)?.execute(REPO, &existing_comment_action(42))?;
+
+    server.finish()
+}
+
+#[test]
+fn existing_comment_update_skips_identical_content() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Gitea,
+        vec![
+            HttpExchange::get(
+                &comments_path(42),
+                json!([{
+                    "id": 91,
+                    "body": BODY,
+                    "user": { "id": 7 }
+                }]),
+            ),
+            HttpExchange::get("/api/v1/user", json!({ "id": 7 })),
+        ],
+    )?;
+
+    executor(&server)?.execute(REPO, &existing_comment_action(42))?;
+
+    server.finish()
+}
+
+#[test]
+fn existing_comment_update_skips_unrelated_comments() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Gitea,
+        vec![HttpExchange::get(
+            &comments_path(42),
+            json!([{
+                "id": 91,
+                "body": "Ordinary discussion",
+                "user": { "id": 7 }
+            }]),
+        )],
+    )?;
+
+    executor(&server)?.execute(REPO, &existing_comment_action(42))?;
+
+    server.finish()
+}
+
+#[test]
+fn existing_comment_update_skips_comments_without_author() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Gitea,
+        vec![HttpExchange::get(
+            &comments_path(42),
+            json!([{
+                "id": 91,
+                "body": "<!-- managed -->\nPrevious",
+                "user": null
+            }]),
+        )],
+    )?;
+
+    executor(&server)?.execute(REPO, &existing_comment_action(42))?;
+
+    server.finish()
+}
+
+#[test]
+fn existing_comment_update_rejects_missing_marker() -> Result<(), String> {
+    let server = HttpServer::start(ForgeKind::Gitea, vec![])?;
+
+    let result = executor(&server)?.execute(
+        REPO,
+        &Action::UpdateExistingIssueComment {
+            number: 42,
+            marker: MARKER.to_string(),
+            body: "Unmarked content".to_string(),
+        },
+    );
+
+    assert!(result.is_err());
+
+    server.finish()
+}
+
+#[test]
+fn missing_gitea_label_has_a_distinct_outcome() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Gitea,
+        vec![HttpExchange::get(&labels_path(42), json!([]))],
+    )?;
+
+    let result = executor(&server)?.execute(REPO, &label_action())?;
+
+    assert_eq!(result, ActionOutcome::IssueLabelAlreadyAbsent);
+
+    server.finish()
+}
+
+#[test]
+fn gitea_label_removed_concurrently_is_verified() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Gitea,
+        vec![
+            HttpExchange::get(
+                &labels_path(42),
+                json!([{ "id": 17, "name": "done-in-dev" }]),
+            ),
+            HttpExchange::mutation(
+                "DELETE",
+                "/api/v1/repos/owner/project/issues/42/labels/17",
+                None,
+            )
+            .with_status(404),
+            HttpExchange::get(&labels_path(42), json!([])),
+        ],
+    )?;
+
+    let result = executor(&server)?.execute(REPO, &label_action())?;
+
+    assert_eq!(result, ActionOutcome::IssueLabelAlreadyAbsent);
+
+    server.finish()
+}
+
+#[test]
+fn gitea_missing_issue_is_not_treated_as_an_absent_label() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Gitea,
+        vec![HttpExchange::get(&labels_path(42), json!([])).with_status(404)],
+    )?;
+
+    let result = executor(&server)?.execute(REPO, &label_action());
+
+    assert!(result.is_err());
+
+    server.finish()
+}
+
+#[test]
+fn gitea_failed_removal_with_remaining_label_is_an_error() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Gitea,
+        vec![
+            HttpExchange::get(
+                &labels_path(42),
+                json!([{ "id": 17, "name": "done-in-dev" }]),
+            ),
+            HttpExchange::mutation(
+                "DELETE",
+                "/api/v1/repos/owner/project/issues/42/labels/17",
+                None,
+            )
+            .with_status(404),
+            HttpExchange::get(
+                &labels_path(42),
+                json!([{ "id": 17, "name": "done-in-dev" }]),
+            ),
+        ],
+    )?;
+
+    let result = executor(&server)?.execute(REPO, &label_action());
+
+    assert!(result.is_err());
+
+    server.finish()
+}
+
+#[test]
+fn gitea_forbidden_removal_is_not_retried() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Gitea,
+        vec![
+            HttpExchange::get(
+                &labels_path(42),
+                json!([{ "id": 17, "name": "done-in-dev" }]),
+            ),
+            HttpExchange::mutation(
+                "DELETE",
+                "/api/v1/repos/owner/project/issues/42/labels/17",
+                None,
+            )
+            .with_status(403),
+        ],
+    )?;
+
+    let result = executor(&server)?.execute(REPO, &label_action());
+
+    assert!(result.is_err());
 
     server.finish()
 }

@@ -1,10 +1,11 @@
 use std::collections::BTreeMap;
 
+use crate::actions::ActionPlan;
 use crate::automation::AutomationContext;
 use crate::defaults::{
     CLOSE_DECISION_EXAMPLE, CLOSE_KEY, CLOSED_ISSUES_HEADING, DECISION_FORMAT_HEADING,
     DIRECTIVE_CONFLICT_GUARD_EVALUATED, DIRECTIVE_DECISIONS_HEADING, END_MARKER,
-    GUARD_COMMENT_TITLE, GUARD_RESOLVED_MESSAGE, GUARD_UNRESOLVED_MESSAGE,
+    GUARD_CLEARED_MESSAGE, GUARD_COMMENT_TITLE, GUARD_RESOLVED_MESSAGE, GUARD_UNRESOLVED_MESSAGE,
     NO_EXPLICIT_DECISION_REASON, REOPEN_DECISION_EXAMPLE, REOPEN_KEY, REOPENED_ISSUES_HEADING,
     RESOLVED_DECISIONS_HEADING, START_MARKER, UNRESOLVED_CONFLICTS_HEADING,
 };
@@ -226,6 +227,46 @@ impl DirectiveReport {
         } else {
             Ok(updated)
         }
+    }
+
+    pub(crate) fn schedule_comment(
+        &self,
+        number: u64,
+        previous_body: &str,
+        plan: &mut ActionPlan,
+    ) -> Result<(), String> {
+        self.schedule_comment_with_recovery(number, previous_body, plan, false)
+    }
+
+    pub(crate) fn schedule_comment_with_recovery(
+        &self,
+        number: u64,
+        previous_body: &str,
+        plan: &mut ActionPlan,
+        recover: bool,
+    ) -> Result<(), String> {
+        let marker = Self::comment_marker(number);
+
+        if let Some(body) = self.comment_body(number) {
+            plan.upsert_issue_comment(number, &marker, &body);
+
+            return Ok(());
+        }
+
+        if !recover && !previous_body.contains(START_MARKER) && !previous_body.contains(END_MARKER)
+        {
+            return Ok(());
+        }
+
+        DirectiveSources::without_report(previous_body)?;
+
+        let body = format!(
+            "{marker}\n{DIRECTIVE_CONFLICT_GUARD_EVALUATED}{number}.\n\n{GUARD_COMMENT_TITLE}\n\n{GUARD_CLEARED_MESSAGE}"
+        );
+
+        plan.update_existing_issue_comment(number, &marker, &body);
+
+        Ok(())
     }
 
     pub(crate) fn comment_body(&self, pr_number: u64) -> Option<String> {

@@ -21,10 +21,14 @@ impl<'a> RepoScanner<'a> {
 
 impl RepoScanner<'_> {
     pub(crate) fn collect(&self) -> Result<ScanData, String> {
+        self.collect_with_rebuild(false)
+    }
+
+    pub(crate) fn collect_with_rebuild(&self, force_rebuild: bool) -> Result<ScanData, String> {
         let args = self.context.args();
         let repo = args.resolve_repo()?;
         let mode = ResolutionMode::from_strict_flag(args.has_flag(FLAG_STRICT_IDENTITIES));
-        let rebuild = args.has_flag(FLAG_FULL) || mode.requires_full_rebuild();
+        let rebuild = force_rebuild || args.has_flag(FLAG_FULL) || mode.requires_full_rebuild();
 
         let config = ForgeConfig::from_args(args)?;
         let forge = config

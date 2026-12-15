@@ -13,12 +13,33 @@ pub(crate) struct IssueComment {
 }
 
 impl IssueComment {
+    pub(crate) fn update_existing(
+        client: &dyn ManagedCommentClient,
+        repo: &str,
+        number: u64,
+        marker: &str,
+        body: &str,
+    ) -> Result<(), ForgeError> {
+        Self::synchronize_with_policy(client, repo, number, marker, body, false)
+    }
+
     pub(crate) fn synchronize(
         client: &dyn ManagedCommentClient,
         repo: &str,
         number: u64,
         marker: &str,
         body: &str,
+    ) -> Result<(), ForgeError> {
+        Self::synchronize_with_policy(client, repo, number, marker, body, true)
+    }
+
+    fn synchronize_with_policy(
+        client: &dyn ManagedCommentClient,
+        repo: &str,
+        number: u64,
+        marker: &str,
+        body: &str,
+        create_if_missing: bool,
     ) -> Result<(), ForgeError> {
         let repo = RepoPath::parse(repo)?;
 
@@ -79,6 +100,7 @@ impl IssueComment {
                 &format!("repos/{repo}/issues/comments/{id}"),
                 &json!({ "body": body }),
             ),
+            None if !create_if_missing => Ok(()),
             None => transport.post(
                 &format!("repos/{repo}/issues/{number}/comments"),
                 &json!({ "body": body }),

@@ -1,5 +1,5 @@
 use crate::actions::{Action, ActionExecutor, ActionOutcome};
-use crate::forges::{GithubApi, RepoPath};
+use crate::forges::{GithubApi, IssueComment, RepoPath};
 
 impl ActionExecutor for GithubApi {
     fn execute(&self, repo: &str, action: &Action) -> Result<ActionOutcome, String> {
@@ -26,7 +26,7 @@ impl ActionExecutor for GithubApi {
                 });
             }
             Action::AddIssueLabel { number, label } => {
-                self.add_issue_label(repo, *number, label)?;
+                return self.add_issue_label(repo, *number, label);
             }
             Action::UpdatePullRequestBody { number, body } => {
                 self.update_pull_request_body(repo, *number, body)?;
@@ -38,11 +38,22 @@ impl ActionExecutor for GithubApi {
             } => {
                 self.upsert_issue_comment_by_marker(repo, *number, marker, body)?;
             }
+            Action::UpdateExistingIssueComment {
+                number,
+                marker,
+                body,
+            } => {
+                IssueComment::update_existing(self, repo, *number, marker, body).map_err(
+                    |error| {
+                        format!("Failed to update existing GitHub comment on #{number}: {error}")
+                    },
+                )?;
+            }
             Action::ReopenIssue { number } => {
-                self.reopen_issue(repo, *number)?;
+                return self.reopen_issue(repo, *number);
             }
             Action::RemoveIssueLabel { number, label } => {
-                self.remove_issue_label(repo, *number, label)?;
+                return self.remove_issue_label(repo, *number, label);
             }
         }
 

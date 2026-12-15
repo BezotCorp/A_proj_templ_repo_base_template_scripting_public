@@ -98,3 +98,35 @@ The `issue-required-missing` label prevents the addition of the
 development completion label.
 
 See [Repository orchestration](repository-orchestration.md).
+
+## Unavailable issue references
+
+A pull request may contain references to issues that are no longer available
+in the current repository inventory.
+
+Lifecycle planning skips unavailable references individually. Remaining
+eligible issues continue through their normal transition rules.
+
+An unavailable issue is never interpreted as an open issue, a closed issue
+or an issue with complete required information.
+
+Deletion and transfer events trigger a complete inventory rebuild in the
+GitHub orchestration workflow. The resulting inventory determines which
+assignment-based closures remain eligible.
+
+A missing record is insufficient evidence to identify a deletion or a
+transfer. Automation does not redirect an issue reference to another
+repository or modify its number automatically.
+
+## Deletion during execution
+
+An issue can disappear between collection and execution.
+
+When the forge can confirm deletion, the current plan skips the remaining
+lifecycle actions for that issue while preserving independent actions.
+
+Deletion must be established through the provider's documented resource
+semantics. A missing resource alone does not establish deletion.
+
+The reconciliation executor rebuilds the stored inventory after a
+successful plan containing confirmed deletion outcomes.

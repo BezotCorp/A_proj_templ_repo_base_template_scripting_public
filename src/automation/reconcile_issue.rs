@@ -36,8 +36,11 @@ impl ReconcileIssue<'_> {
         if event.refreshes_assignments() {
             let reference = format!("#{number}");
 
-            return Ok(mode == ReconciliationMode::Development
-                && item.part_of_refs().iter().any(|value| value == &reference));
+            if mode == ReconciliationMode::Development
+                && item.part_of_refs().iter().any(|value| value == &reference)
+            {
+                return Ok(true);
+            }
         }
 
         if event.refreshes_closures() {
@@ -67,14 +70,14 @@ impl ReconcileIssue<'_> {
 
         let mut input = item.body().to_string();
 
-        if event.refreshes_assignments() {
+        if event.refreshes_assignments() && item.base_branch() != crate::defaults::DEFAULT_BRANCH {
             let block =
                 ManagedClosesBlock::for_pull_request(item, |reference| cache.issue(reference));
 
             input = block.synchronize(&input)?;
         }
 
-        let body = if DirectiveSources::generated(item.body()) {
+        let report = if DirectiveSources::generated(item.body()) {
             let label = self.context.args().resolve_development_label()?;
 
             let report = DirectiveReport::analyze(
@@ -85,9 +88,14 @@ impl ReconcileIssue<'_> {
                 &label,
             )?;
 
-            BodyContract::new(self.context).render_report(item, &report)?
+            Some(report)
         } else {
-            input
+            None
+        };
+
+        let body = match report.as_ref() {
+            Some(report) => BodyContract::new(self.context).render_report(item, report)?,
+            None => input,
         };
 
         let neutralization =
@@ -95,7 +103,11 @@ impl ReconcileIssue<'_> {
 
         let changed = neutralization.body() != item.body();
 
-        if !changed && !neutralization.has_rejections() {
+        if !changed
+            && !neutralization.has_rejections()
+            && !neutralization.has_unavailable_issues()
+            && !event.requires_rebuild()
+        {
             return Ok(());
         }
 
@@ -103,10 +115,14 @@ impl ReconcileIssue<'_> {
             return Ok(());
         }
 
-        plan.update_pull_request_body(number, item.body(), neutralization.body());
+        if let Some(report) = report {
+            report.schedule_comment(number, item.body(), plan)?;
+        }
 
-        if neutralization.has_rejections() || event.refreshes_closures() {
-            neutralization.append_comment(plan);
+        if event.requires_rebuild() {
+            neutralization.schedule_with_recovery(plan, true)?;
+        } else {
+            neutralization.schedule_reconciliation(plan)?;
         }
 
         Ok(())
@@ -137,13 +153,18 @@ impl Command for ReconcileIssue<'_> {
         }
 
         let repo = args.resolve_repo()?;
-        let cache = RepoScanner::new(self.context).collect()?;
+        let cache =
+            RepoScanner::new(self.context).collect_with_rebuild(event.requires_rebuild())?;
         let mut plan = ActionPlan::new();
 
         if cache.issue(number).is_none() {
-            return Err(format!(
-                "Issue #{number} is missing from the repository scan."
-            ));
+            eprintln!("Issue #{number} is unavailable after repository collection.");
+
+            if !event.requires_rebuild() {
+                println!("No issue mutation will be attempted.");
+
+                return Ok(());
+            }
         }
 
         if event == IssueEvent::Closed {

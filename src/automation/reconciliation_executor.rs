@@ -22,7 +22,15 @@ impl<'a> ReconciliationExecutor<'a> {
             Ok(report) => {
                 let processed = report.processed();
 
-                scanner.collect().map_err(|error| {
+                let deleted = report.deleted_issue_actions();
+
+                if deleted > 0 {
+                    eprintln!(
+                        "{deleted} action(s) skipped because their target issues were deleted."
+                    );
+                }
+
+                scanner.collect_with_rebuild(deleted > 0).map_err(|error| {
                     format!(
                         "{processed} action(s) processed, but repository refresh failed: {error}"
                     )

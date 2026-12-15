@@ -52,9 +52,13 @@ impl<'a> IssueLifecycle<'a> {
             return Err("Issue number must be positive.".to_string());
         }
 
-        let issue = cache
-            .issue(number)
-            .ok_or_else(|| format!("Issue #{number} was not found in {PATH_ISSUES}."))?;
+        let Some(issue) = cache.issue(number) else {
+            eprintln!(
+                "Issue #{number} is unavailable in {PATH_ISSUES}. Skipping its lifecycle transition."
+            );
+
+            return Ok(());
+        };
 
         let metadata = issue.metadata();
 
@@ -117,11 +121,13 @@ impl<'a> IssueLifecycle<'a> {
         };
 
         for reference in references {
-            let issue = automation.issue_ref(reference).ok_or_else(|| {
-                format!(
-                    "Issue {reference} referenced by PR #{number} was not found in {PATH_ISSUES}."
-                )
-            })?;
+            let Some(issue) = automation.issue_ref(reference) else {
+                eprintln!(
+                    "PR #{number}: issue {reference} is unavailable in {PATH_ISSUES}. Skipping its lifecycle transition."
+                );
+
+                continue;
+            };
 
             let metadata = issue.metadata();
             let is_open = metadata.is_open();
@@ -152,10 +158,12 @@ impl<'a> IssueLifecycle<'a> {
         let report = self.context.apply(repo, plan)?;
 
         println!(
-            "Issue lifecycle synchronized: {} action(s), {} issue(s) reopened, {} label(s) removed.",
+            "Issue lifecycle synchronized: {} action(s), {} issue(s) reopened, {} label(s) removed, {} label(s) already absent, {} action(s) skipped after deletion.",
             report.processed(),
             report.reopened_issues(),
             report.removed_labels(),
+            report.already_absent_labels(),
+            report.deleted_issue_actions(),
         );
 
         Ok(())

@@ -68,7 +68,7 @@ pub(crate) const RECONCILE_ISSUE_HELP: &str = "Usage: automation reconcile-issue
          Refresh repository data and reconcile affected issue and pull request state.";
 
 pub(crate) const RECONCILE_PULL_REQUEST: &str = "reconcile-pr";
-pub(crate) const RECONCILE_PULL_REQUEST_HELP: &str = "Usage: automation reconcile-pr --pr <number> [--repo <owner/repo>] [--worktree <path>] [--label <label>] [--full]\n\
+pub(crate) const RECONCILE_PULL_REQUEST_HELP: &str = "Usage: automation reconcile-pr --pr <number> [--repo <owner/repo>] [--worktree <path>] [--label <label>] [--full] [--recover-directives] [--recover-closures]\n\
          \n\
          Collect repository data, resolve directives and reconcile the pull request.\n\
          Publish eligible description and issue mutations through a shared action plan.\n\
@@ -202,3 +202,15 @@ pub(crate) const MERGE_SYNC_PULL_REQUEST: &str = "merge-sync-pull-request";
 pub(crate) const SYNC_HELP: &str = "Usage: automation sync [--repo <owner/repo>] [--source-branch <branch>] [--target-branch <branch>] [--sync-branch <branch>] [--worktree <path>]";
 
 pub(crate) const MERGE_SYNC_PULL_REQUEST_HELP: &str = "Usage: automation merge-sync-pull-request [--repo <owner/repo>] [--pr-number <number>] [--source-branch <branch>] [--target-branch <branch>] [--sync-branch <branch>]";
+
+pub(crate) const GUARD_CLEARED_MESSAGE: &str =
+    "No conflicting issue directives remain in the current pull request.";
+
+pub(crate) const FLAG_RECOVER_DIRECTIVES: &str = "--recover-directives";
+pub(crate) const FLAG_RECOVER_CLOSURES: &str = "--recover-closures";
+
+pub(crate) const UNAVAILABLE_ISSUE_REASON: &str =
+    "issue unavailable in the current repository scan, eligibility cannot be verified";
+
+pub(crate) const UNAVAILABLE_CLOSURE_MESSAGE: &str =
+    "Some closure references could not be verified against the current repository scan.";

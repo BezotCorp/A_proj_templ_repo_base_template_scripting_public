@@ -174,12 +174,13 @@ impl GithubApi {
         repo: &str,
         number: u64,
         label: &str,
-    ) -> Result<(), String> {
-        self.transport
-            .post(
-                &format!("repos/{repo}/issues/{number}/labels"),
-                &json!({ "labels": [label] }),
-            )
+    ) -> Result<ActionOutcome, String> {
+        let result = self.transport.post(
+            &format!("repos/{repo}/issues/{number}/labels"),
+            &json!({ "labels": [label] }),
+        );
+
+        self.issue_mutation_outcome(repo, number, result, None)
             .map_err(|error| format!("Failed to label GitHub issue #{number}: {error}"))
     }
 
@@ -209,12 +210,17 @@ impl GithubApi {
         })
     }
 
-    pub(crate) fn reopen_issue(&self, repo: &str, issue_number: u64) -> Result<(), String> {
-        self.transport
-            .patch(
-                &format!("repos/{repo}/issues/{issue_number}"),
-                &json!({ "state": GITHUB_STATE_OPEN }),
-            )
+    pub(crate) fn reopen_issue(
+        &self,
+        repo: &str,
+        issue_number: u64,
+    ) -> Result<ActionOutcome, String> {
+        let result = self.transport.patch(
+            &format!("repos/{repo}/issues/{issue_number}"),
+            &json!({ "state": GITHUB_STATE_OPEN }),
+        );
+
+        self.issue_mutation_outcome(repo, issue_number, result, None)
             .map_err(|error| format!("Failed to reopen issue #{issue_number}: {error}"))
     }
 
@@ -223,14 +229,80 @@ impl GithubApi {
         repo: &str,
         issue_number: u64,
         label: &str,
-    ) -> Result<(), String> {
-        let label = crate::format::Url::encode_component(label);
+    ) -> Result<ActionOutcome, String> {
+        let encoded = crate::format::Url::encode_component(label);
 
-        self.transport
-            .delete_allow_not_found(&format!(
-                "repos/{repo}/issues/{issue_number}/labels/{label}"
-            ))
+        let result = self.transport.delete(&format!(
+            "repos/{repo}/issues/{issue_number}/labels/{encoded}"
+        ));
+
+        self.issue_mutation_outcome(repo, issue_number, result, Some(label))
             .map_err(|error| format!("Failed to remove label from issue #{issue_number}: {error}"))
+    }
+
+    fn issue_mutation_outcome(
+        &self,
+        repo: &str,
+        number: u64,
+        result: Result<(), ForgeError>,
+        removed_label: Option<&str>,
+    ) -> Result<ActionOutcome, String> {
+        let failure = match result {
+            Ok(()) => return Ok(ActionOutcome::Completed),
+            Err(error) if error.is_not_found() || error.is_gone() => error,
+            Err(error) => return Err(error.to_string()),
+        };
+
+        let issue = match self.transport.get(&format!("repos/{repo}/issues/{number}")) {
+            Ok(issue) => issue,
+            Err(error) if error.is_gone() => {
+                return Ok(ActionOutcome::IssueDeleted { number });
+            }
+            Err(error) => {
+                return Err(format!(
+                    "{failure}. Unable to verify issue #{number}: {error}"
+                ));
+            }
+        };
+
+        if issue.get("number").and_then(Value::as_u64) != Some(number)
+            || issue.get("pull_request").is_some()
+        {
+            return Err(format!(
+                "{failure}. Invalid issue identity while verifying #{number}."
+            ));
+        }
+
+        if failure.is_not_found()
+            && let Some(label) = removed_label
+        {
+            let labels = issue
+                .get("labels")
+                .and_then(Value::as_array)
+                .ok_or_else(|| {
+                    format!("{failure}. Missing labels while verifying issue #{number}.")
+                })?;
+
+            for entry in labels {
+                let name = entry
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .filter(|value| !value.trim().is_empty())
+                    .ok_or_else(|| {
+                        format!("{failure}. Invalid label while verifying issue #{number}.")
+                    })?;
+
+                if name.eq_ignore_ascii_case(label) {
+                    return Err(format!(
+                        "{failure}. Label '{label}' is still present on issue #{number}."
+                    ));
+                }
+            }
+
+            return Ok(ActionOutcome::IssueLabelAlreadyAbsent);
+        }
+
+        Err(format!("{failure}. Issue #{number} remains accessible."))
     }
 }
 

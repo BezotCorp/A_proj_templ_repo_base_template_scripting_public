@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use crate::actions::ActionPlan;
 use crate::constants::LABEL_DONE_IN_DEV;
 use crate::defaults::{END_MARKER, START_MARKER};
 use crate::directives::DirectiveReport;
@@ -531,4 +532,151 @@ fn custom_label_survives_ron_round_trip() {
             .reopening()
             .contains("#12")
     );
+}
+
+#[test]
+fn clean_directives_do_not_schedule_a_comment() {
+    let report = analyze("", "Closes #12", &[]);
+    let mut plan = ActionPlan::new();
+
+    report
+        .schedule_comment(42, "Closes #12", &mut plan)
+        .unwrap();
+
+    assert!(plan.is_empty());
+}
+
+#[test]
+fn empty_directives_do_not_schedule_a_comment() {
+    let report = analyze("", "", &[]);
+    let mut plan = ActionPlan::new();
+
+    report.schedule_comment(42, "", &mut plan).unwrap();
+
+    assert!(plan.is_empty());
+}
+
+#[test]
+fn unresolved_directives_schedule_a_comment() {
+    let report = analyze("", "Closes #12\nReopen #12", &[]);
+    let mut plan = ActionPlan::new();
+
+    report.schedule_comment(42, "", &mut plan).unwrap();
+
+    assert!(!plan.is_empty());
+}
+
+#[test]
+fn removed_conflicts_schedule_existing_comment_reconciliation() {
+    let previous = analyze("", "Closes #12\nReopen #12", &[])
+        .updated_body("Closes #12\nReopen #12")
+        .unwrap();
+
+    let report = analyze("", "Closes #12", &[]);
+    let mut plan = ActionPlan::new();
+
+    report.schedule_comment(42, &previous, &mut plan).unwrap();
+
+    assert!(!plan.is_empty());
+}
+
+#[test]
+fn removed_directives_reconcile_previous_conflict_comments() {
+    let previous = analyze("", "Closes #12\nReopen #12", &[])
+        .updated_body("Closes #12\nReopen #12")
+        .unwrap();
+
+    let report = analyze("", "", &[]);
+    let mut plan = ActionPlan::new();
+
+    report.schedule_comment(42, &previous, &mut plan).unwrap();
+
+    assert!(!plan.is_empty());
+}
+
+#[test]
+fn incomplete_previous_report_is_not_silently_cleared() {
+    let report = analyze("", "", &[]);
+    let mut plan = ActionPlan::new();
+
+    assert!(
+        report
+            .schedule_comment(42, START_MARKER, &mut plan)
+            .is_err()
+    );
+
+    assert!(plan.is_empty());
+}
+
+#[test]
+fn orphaned_previous_report_end_is_rejected() {
+    let report = analyze("", "", &[]);
+    let mut plan = ActionPlan::new();
+
+    assert!(report.schedule_comment(42, END_MARKER, &mut plan).is_err());
+
+    assert!(plan.is_empty());
+}
+
+#[test]
+fn repeated_previous_reports_are_rejected() {
+    let previous = format!("{START_MARKER}\n{END_MARKER}\n{START_MARKER}\n{END_MARKER}");
+
+    let report = analyze("", "", &[]);
+    let mut plan = ActionPlan::new();
+
+    assert!(report.schedule_comment(42, &previous, &mut plan).is_err());
+
+    assert!(plan.is_empty());
+}
+
+#[test]
+fn explicit_directive_recovery_checks_existing_comments() {
+    let report = analyze("", "", &[]);
+    let mut plan = ActionPlan::new();
+
+    report
+        .schedule_comment_with_recovery(42, "", &mut plan, true)
+        .unwrap();
+
+    assert!(!plan.is_empty());
+}
+
+#[test]
+fn disabled_directive_recovery_preserves_clean_noop() {
+    let report = analyze("", "", &[]);
+    let mut plan = ActionPlan::new();
+
+    report
+        .schedule_comment_with_recovery(42, "", &mut plan, false)
+        .unwrap();
+
+    assert!(plan.is_empty());
+}
+
+#[test]
+fn recovery_does_not_hide_unresolved_directives() {
+    let report = analyze("", "Closes #12\nReopen #12", &[]);
+    let mut plan = ActionPlan::new();
+
+    report
+        .schedule_comment_with_recovery(42, "", &mut plan, true)
+        .unwrap();
+
+    assert!(report.has_unresolved());
+    assert!(!plan.is_empty());
+}
+
+#[test]
+fn recovery_still_rejects_malformed_managed_blocks() {
+    let report = analyze("", "", &[]);
+    let mut plan = ActionPlan::new();
+
+    assert!(
+        report
+            .schedule_comment_with_recovery(42, START_MARKER, &mut plan, true)
+            .is_err()
+    );
+
+    assert!(plan.is_empty());
 }

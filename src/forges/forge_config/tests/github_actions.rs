@@ -1,6 +1,6 @@
 use serde_json::json;
 
-use crate::actions::{Action, ActionExecutor, ActionPlan};
+use crate::actions::{Action, ActionExecutor, ActionOutcome, ActionPlan};
 use crate::defaults::DEFAULT_PER_PAGE;
 use crate::forges::ForgeKind;
 use crate::forges::forge_config::tests::{HttpExchange, HttpServer, config};
@@ -100,6 +100,10 @@ fn accepts_already_removed_labels() -> Result<(), String> {
                 None,
             )
             .with_status(404),
+            HttpExchange::get(
+                "/api/v3/repos/owner/project/issues/42",
+                json!({ "number": 42, "labels": [] }),
+            ),
         ],
     )?;
 
@@ -745,6 +749,461 @@ fn recognizes_existing_auto_merge() -> Result<(), String> {
     let report = plan.apply(executor.as_ref(), REPO)?;
 
     assert_eq!(report.scheduled_pull_requests(), &[42]);
+
+    server.finish()
+}
+
+fn existing_comment_action(number: u64) -> Action {
+    Action::UpdateExistingIssueComment {
+        number,
+        marker: MARKER.to_string(),
+        body: BODY.to_string(),
+    }
+}
+
+#[test]
+fn existing_comment_update_never_creates_a_missing_comment() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![HttpExchange::get(&comments_path(42), json!([]))],
+    )?;
+
+    executor(&server)?.execute(REPO, &existing_comment_action(42))?;
+
+    server.finish()
+}
+
+#[test]
+fn existing_comment_update_preserves_foreign_comments() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![
+            HttpExchange::get(
+                &comments_path(42),
+                json!([{
+                    "id": 91,
+                    "body": "<!-- managed -->\nForeign comment",
+                    "user": { "id": 8, "type": "User" }
+                }]),
+            ),
+            account(),
+        ],
+    )?;
+
+    executor(&server)?.execute(REPO, &existing_comment_action(42))?;
+
+    server.finish()
+}
+
+#[test]
+fn existing_comment_update_patches_an_owned_comment() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![
+            HttpExchange::get(
+                &comments_path(42),
+                json!([{
+                    "id": 91,
+                    "body": "<!-- managed -->\nPrevious",
+                    "user": { "id": 7, "type": "User" }
+                }]),
+            ),
+            account(),
+            HttpExchange::mutation(
+                "PATCH",
+                "/api/v3/repos/owner/project/issues/comments/91",
+                Some(json!({ "body": BODY })),
+            ),
+        ],
+    )?;
+
+    executor(&server)?.execute(REPO, &existing_comment_action(42))?;
+
+    server.finish()
+}
+
+#[test]
+fn existing_comment_update_skips_identical_content() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![
+            HttpExchange::get(
+                &comments_path(42),
+                json!([{
+                    "id": 91,
+                    "body": BODY,
+                    "user": { "id": 7, "type": "User" }
+                }]),
+            ),
+            account(),
+        ],
+    )?;
+
+    executor(&server)?.execute(REPO, &existing_comment_action(42))?;
+
+    server.finish()
+}
+
+#[test]
+fn existing_comment_update_skips_unrelated_comments() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![HttpExchange::get(
+            &comments_path(42),
+            json!([{
+                "id": 91,
+                "body": "Ordinary discussion",
+                "user": { "id": 7, "type": "User" }
+            }]),
+        )],
+    )?;
+
+    executor(&server)?.execute(REPO, &existing_comment_action(42))?;
+
+    server.finish()
+}
+
+#[test]
+fn existing_comment_update_skips_comments_without_author() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![HttpExchange::get(
+            &comments_path(42),
+            json!([{
+                "id": 91,
+                "body": "<!-- managed -->\nPrevious",
+                "user": null
+            }]),
+        )],
+    )?;
+
+    executor(&server)?.execute(REPO, &existing_comment_action(42))?;
+
+    server.finish()
+}
+
+#[test]
+fn existing_comment_update_rejects_missing_marker() -> Result<(), String> {
+    let server = HttpServer::start(ForgeKind::Github, vec![])?;
+
+    let result = executor(&server)?.execute(
+        REPO,
+        &Action::UpdateExistingIssueComment {
+            number: 42,
+            marker: MARKER.to_string(),
+            body: "Unmarked content".to_string(),
+        },
+    );
+
+    assert!(result.is_err());
+
+    server.finish()
+}
+
+fn failed_reopen(number: u64, status: u16) -> HttpExchange {
+    HttpExchange::mutation(
+        "PATCH",
+        &format!("/api/v3/repos/owner/project/issues/{number}"),
+        Some(json!({ "state": "open" })),
+    )
+    .with_status(status)
+}
+
+fn issue_verification(number: u64, status: u16) -> HttpExchange {
+    HttpExchange::get(
+        &format!("/api/v3/repos/owner/project/issues/{number}"),
+        json!({ "number": number, "labels": [] }),
+    )
+    .with_status(status)
+}
+
+#[test]
+fn confirmed_deleted_issue_returns_a_typed_outcome() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![failed_reopen(42, 404), issue_verification(42, 410)],
+    )?;
+
+    let result = executor(&server)?.execute(REPO, &Action::ReopenIssue { number: 42 })?;
+
+    assert_eq!(result, ActionOutcome::IssueDeleted { number: 42 });
+
+    server.finish()
+}
+
+#[test]
+fn gone_mutation_requires_confirmation() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![failed_reopen(42, 410), issue_verification(42, 410)],
+    )?;
+
+    let result = executor(&server)?.execute(REPO, &Action::ReopenIssue { number: 42 })?;
+
+    assert_eq!(result, ActionOutcome::IssueDeleted { number: 42 });
+
+    server.finish()
+}
+
+#[test]
+fn repeated_not_found_does_not_confirm_deletion() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![failed_reopen(42, 404), issue_verification(42, 404)],
+    )?;
+
+    let result = executor(&server)?.execute(REPO, &Action::ReopenIssue { number: 42 });
+
+    assert!(result.is_err());
+
+    server.finish()
+}
+
+#[test]
+fn inaccessible_issue_does_not_confirm_deletion() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![failed_reopen(42, 404), issue_verification(42, 403)],
+    )?;
+
+    let result = executor(&server)?.execute(REPO, &Action::ReopenIssue { number: 42 });
+
+    assert!(result.is_err());
+
+    server.finish()
+}
+
+#[test]
+fn failed_mutation_of_an_existing_issue_remains_an_error() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![failed_reopen(42, 404), issue_verification(42, 200)],
+    )?;
+
+    let result = executor(&server)?.execute(REPO, &Action::ReopenIssue { number: 42 });
+
+    assert!(result.is_err());
+
+    server.finish()
+}
+
+#[test]
+fn forbidden_mutation_does_not_trigger_issue_verification() -> Result<(), String> {
+    let server = HttpServer::start(ForgeKind::Github, vec![failed_reopen(42, 403)])?;
+
+    let result = executor(&server)?.execute(REPO, &Action::ReopenIssue { number: 42 });
+
+    assert!(result.is_err());
+
+    server.finish()
+}
+
+#[test]
+fn unauthorized_mutation_does_not_trigger_issue_verification() -> Result<(), String> {
+    let server = HttpServer::start(ForgeKind::Github, vec![failed_reopen(42, 401)])?;
+
+    let result = executor(&server)?.execute(REPO, &Action::ReopenIssue { number: 42 });
+
+    assert!(result.is_err());
+
+    server.finish()
+}
+
+#[test]
+fn deleted_issue_does_not_interrupt_independent_actions() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![
+            failed_reopen(42, 404),
+            issue_verification(42, 410),
+            HttpExchange::mutation(
+                "PATCH",
+                "/api/v3/repos/owner/project/issues/43",
+                Some(json!({ "state": "open" })),
+            ),
+        ],
+    )?;
+
+    let mut plan = ActionPlan::new();
+
+    plan.reopen_issue(42);
+    plan.reopen_issue(43);
+
+    let executor = executor(&server)?;
+    let report = plan.apply(executor.as_ref(), REPO)?;
+
+    assert_eq!(report.processed(), 2);
+    assert_eq!(report.deleted_issue_actions(), 1);
+    assert_eq!(report.reopened_issues(), 1);
+
+    server.finish()
+}
+
+#[test]
+fn deleted_issue_skips_remaining_actions_for_the_same_target() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![failed_reopen(42, 404), issue_verification(42, 410)],
+    )?;
+
+    let mut plan = ActionPlan::new();
+
+    plan.reopen_issue(42);
+    plan.remove_issue_label(42, "done-in-dev");
+
+    let executor = executor(&server)?;
+    let report = plan.apply(executor.as_ref(), REPO)?;
+
+    assert_eq!(report.processed(), 2);
+    assert_eq!(report.deleted_issue_actions(), 2);
+    assert_eq!(report.reopened_issues(), 0);
+    assert_eq!(report.removed_labels(), 0);
+
+    server.finish()
+}
+
+#[test]
+fn deleted_issue_during_label_addition_is_reported() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![
+            HttpExchange::mutation(
+                "POST",
+                "/api/v3/repos/owner/project/issues/42/labels",
+                Some(json!({ "labels": ["done-in-dev"] })),
+            )
+            .with_status(404),
+            issue_verification(42, 410),
+        ],
+    )?;
+
+    let result = executor(&server)?.execute(
+        REPO,
+        &Action::AddIssueLabel {
+            number: 42,
+            label: "done-in-dev".to_string(),
+        },
+    )?;
+
+    assert_eq!(result, ActionOutcome::IssueDeleted { number: 42 });
+
+    server.finish()
+}
+
+#[test]
+fn deleted_issue_during_label_removal_is_reported() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![
+            HttpExchange::mutation(
+                "DELETE",
+                "/api/v3/repos/owner/project/issues/42/labels/done-in-dev",
+                None,
+            )
+            .with_status(404),
+            issue_verification(42, 410),
+        ],
+    )?;
+
+    let result = executor(&server)?.execute(
+        REPO,
+        &Action::RemoveIssueLabel {
+            number: 42,
+            label: "done-in-dev".to_string(),
+        },
+    )?;
+
+    assert_eq!(result, ActionOutcome::IssueDeleted { number: 42 });
+
+    server.finish()
+}
+
+#[test]
+fn confirmed_absent_label_has_a_distinct_outcome() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![
+            HttpExchange::mutation(
+                "DELETE",
+                "/api/v3/repos/owner/project/issues/42/labels/done-in-dev",
+                None,
+            )
+            .with_status(404),
+            issue_verification(42, 200),
+        ],
+    )?;
+
+    let result = executor(&server)?.execute(
+        REPO,
+        &Action::RemoveIssueLabel {
+            number: 42,
+            label: "done-in-dev".to_string(),
+        },
+    )?;
+
+    assert_eq!(result, ActionOutcome::IssueLabelAlreadyAbsent);
+
+    server.finish()
+}
+
+#[test]
+fn failed_label_removal_with_remaining_label_is_an_error() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![
+            HttpExchange::mutation(
+                "DELETE",
+                "/api/v3/repos/owner/project/issues/42/labels/done-in-dev",
+                None,
+            )
+            .with_status(404),
+            HttpExchange::get(
+                "/api/v3/repos/owner/project/issues/42",
+                json!({
+                    "number": 42,
+                    "labels": [{ "name": "done-in-dev" }]
+                }),
+            ),
+        ],
+    )?;
+
+    let result = executor(&server)?.execute(
+        REPO,
+        &Action::RemoveIssueLabel {
+            number: 42,
+            label: "done-in-dev".to_string(),
+        },
+    );
+
+    assert!(result.is_err());
+
+    server.finish()
+}
+
+#[test]
+fn invalid_issue_identity_cannot_confirm_label_removal() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![
+            HttpExchange::mutation(
+                "DELETE",
+                "/api/v3/repos/owner/project/issues/42/labels/done-in-dev",
+                None,
+            )
+            .with_status(404),
+            issue_verification(42, 200).with_response(json!({ "number": 43, "labels": [] })),
+        ],
+    )?;
+
+    let result = executor(&server)?.execute(
+        REPO,
+        &Action::RemoveIssueLabel {
+            number: 42,
+            label: "done-in-dev".to_string(),
+        },
+    );
+
+    assert!(result.is_err());
 
     server.finish()
 }

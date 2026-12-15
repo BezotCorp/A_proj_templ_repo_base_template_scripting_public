@@ -229,3 +229,129 @@ A changed revision requires a fresh reconciliation.
 
 Description generation and contract validation evaluate automatic
 closure eligibility and closure neutralization using the scan data.
+
+## Closure reconciliation
+
+Repository reconciliation handles local `Closes #N` directives using a shared
+recognition and rewriting policy.
+
+| Directive                                               | Reconciliation behavior                       |
+| ------------------------------------------------------- | --------------------------------------------- |
+| `Closes #12`                                            | Evaluate the current eligibility of issue #12 |
+| `Closes rejected #12`                                   | Preserve the manual decision                  |
+| `Closes rejected #12` with a matching automation marker | Reevaluate the managed rejection              |
+| `Closes other/project#12`                               | Leave the external reference unchanged        |
+| `Reopen #12`                                            | Leave the directive to the issue lifecycle    |
+| `Cancel-Closes #12`                                     | Ignore the legacy directive                   |
+
+A managed rejection carries a marker matching its issue number.
+
+```markdown
+Closes rejected #12 <!-- automation-rejected:12 -->
+```
+
+The marker identifies the managed representation. It does not authenticate
+the author of the pull request description.
+
+When required information becomes available, reconciliation restores the
+original closure keyword and spacing. Manual rejections and mismatched
+markers remain unchanged.
+
+Missing issue records leave existing directives unchanged.
+
+Repeated references to the same issue share one eligibility lookup during
+a neutralization pass. The closure expression is compiled lazily and reused.
+
+Pull request and issue events share the same neutralization action planning.
+A previously managed rejection can therefore produce an updated status
+comment when the rejection disappears. Clean descriptions without prior
+managed rejections do not request a neutralization comment.
+
+## Managed comment lifecycle
+
+Reconciliation distinguishes active notifications from recovery updates.
+
+| Situation                                        | Comment policy                            |
+| ------------------------------------------------ | ----------------------------------------- |
+| Active directive conflict                        | Create or update the managed notification |
+| Explicitly resolved conflict                     | Publish the current resolution            |
+| Previous conflict removed                        | Update an existing notification only      |
+| Active managed closure rejection                 | Create or update the managed notification |
+| Previous managed rejection removed               | Update an existing notification only      |
+| Clean description without previous managed state | Skip comment synchronization              |
+| Manual closure rejection                         | Preserve the author's decision            |
+
+Recovery updates never create missing comments. They use the same pagination,
+marker validation and authenticated identity checks as active notifications.
+
+Comments belonging to other accounts remain untouched. Identical content
+does not require another write.
+
+When recovering a previous managed state, reconciliation schedules the
+comment update before removing the corresponding state from the description.
+This allows a subsequent reconciliation to retry a failed recovery while the
+previous managed state is still present.
+
+Recovery can also be requested independently of the current description.
+GitHub pull request edit events expose the previous description when the body
+changes. The workflow uses its managed markers to request targeted recovery
+without passing the previous description to the shell.
+
+## Missing issues and repository inventory
+
+Incremental collection preserves records that have not changed. A deleted
+or transferred issue may therefore remain in the stored inventory until
+a complete collection replaces it.
+
+GitHub issue deletion and transfer events request a complete rebuild before
+reconciling affected open pull requests.
+
+| Event                             | Collection       |
+| --------------------------------- | ---------------- |
+| Assignment change                 | Incremental      |
+| Required information label change | Incremental      |
+| Issue closure                     | Incremental      |
+| Issue deletion                    | Complete rebuild |
+| Issue transfer                    | Complete rebuild |
+
+An absent issue does not establish why it is unavailable. Automation does
+not infer deletion, transfer or permission changes from absence alone.
+
+Lifecycle planning skips unavailable issues and continues processing
+independent references. Missing closure references produce a managed warning.
+Previously managed rejections remain rejected until their eligibility can
+be established.
+
+Automatic assignment-based closures are recalculated from the current
+repository inventory. Explicit developer directives remain available for
+review.
+
+Transport failures, authentication failures and invalid repository data
+remain errors. Reconciliation does not convert them into missing issues.
+
+A full scan can also repair the inventory after missed events. A separate
+pull request reconciliation refreshes the corresponding descriptions.
+
+## Targeted comment recovery
+
+The pull request reconciliation command accepts two independent flags.
+
+| Flag                   | Purpose                                                 |
+| ---------------------- | ------------------------------------------------------- |
+| `--recover-directives` | Refresh an existing directive conflict notification     |
+| `--recover-closures`   | Refresh an existing closure neutralization notification |
+
+The GitHub workflow derives these flags from markers in the previous pull
+request description when processing edit events.
+
+Manual pull request reconciliation requests both recovery checks.
+
+```bash
+automation reconcile-pr --pr 42 --recover-directives --recover-closures
+```
+
+Recovery of an inactive condition updates existing owned comments only.
+Active conditions retain their normal notification policy.
+
+A forge integration without previous-description event data can request
+the same recovery flags explicitly.

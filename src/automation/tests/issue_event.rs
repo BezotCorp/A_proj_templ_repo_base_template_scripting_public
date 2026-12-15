@@ -72,3 +72,63 @@ fn supported_event_names_are_parsed() {
 fn unknown_event_is_rejected() {
     assert!(IssueEvent::parse("unexpected").is_err());
 }
+
+#[test]
+fn deletion_is_a_supported_issue_event() {
+    assert_eq!(IssueEvent::parse("deleted"), Ok(IssueEvent::Deleted));
+}
+
+#[test]
+fn transfer_is_a_supported_issue_event() {
+    assert_eq!(
+        IssueEvent::parse("transferred"),
+        Ok(IssueEvent::Transferred)
+    );
+}
+
+#[test]
+fn deletion_requires_a_complete_repository_rebuild() {
+    assert!(IssueEvent::Deleted.requires_scan(None));
+    assert!(IssueEvent::Deleted.requires_rebuild());
+}
+
+#[test]
+fn transfer_requires_a_complete_repository_rebuild() {
+    assert!(IssueEvent::Transferred.requires_scan(None));
+    assert!(IssueEvent::Transferred.requires_rebuild());
+}
+
+#[test]
+fn ordinary_events_preserve_incremental_collection() {
+    for event in [
+        IssueEvent::Closed,
+        IssueEvent::Assigned,
+        IssueEvent::Unassigned,
+        IssueEvent::Labeled,
+        IssueEvent::Unlabeled,
+    ] {
+        assert!(!event.requires_rebuild());
+    }
+}
+
+#[test]
+fn deleted_issues_refresh_assignment_based_closures() {
+    assert!(IssueEvent::Deleted.refreshes_assignments());
+    assert!(IssueEvent::Deleted.refreshes_closures());
+}
+
+#[test]
+fn transferred_issues_refresh_assignment_based_closures() {
+    assert!(IssueEvent::Transferred.refreshes_assignments());
+    assert!(IssueEvent::Transferred.refreshes_closures());
+}
+
+#[test]
+fn deletion_does_not_depend_on_a_changed_label() {
+    assert!(IssueEvent::Deleted.requires_scan(Some("documentation")));
+}
+
+#[test]
+fn transfer_does_not_depend_on_a_changed_label() {
+    assert!(IssueEvent::Transferred.requires_scan(Some("documentation")));
+}

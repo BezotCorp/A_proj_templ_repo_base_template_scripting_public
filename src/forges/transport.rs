@@ -150,10 +150,8 @@ impl Transport {
             .map(|_| ())
     }
 
-    /// Delete one resource. A missing resource is treated as success when the
-    /// caller explicitly requested that behaviour.
-    pub(crate) fn delete_allow_not_found(&self, path: &str) -> Result<(), ForgeError> {
-        self.mutate(Method::DELETE, path, None, true).map(|_| ())
+    pub(crate) fn delete(&self, path: &str) -> Result<(), ForgeError> {
+        self.mutate(Method::DELETE, path, None, false).map(|_| ())
     }
 
     pub(crate) fn header_u64(headers: &HeaderMap, name: &str) -> Option<u64> {

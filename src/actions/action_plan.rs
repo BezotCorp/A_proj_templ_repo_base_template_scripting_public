@@ -135,6 +135,14 @@ impl ActionPlan {
         });
     }
 
+    pub(crate) fn update_existing_issue_comment(&mut self, number: u64, marker: &str, body: &str) {
+        self.actions.push(Action::UpdateExistingIssueComment {
+            number,
+            marker: marker.to_string(),
+            body: body.to_string(),
+        });
+    }
+
     pub(crate) fn reopen_issue(&mut self, number: u64) {
         self.actions.push(Action::ReopenIssue { number });
     }
@@ -162,9 +170,28 @@ impl ActionPlan {
         }
 
         let mut report = ActionReport::default();
+        let mut deleted_issues = std::collections::BTreeSet::new();
 
         for action in &self.actions {
             let position = report.processed() + 1;
+
+            let issue_number = match action {
+                Action::AddIssueLabel { number, .. }
+                | Action::RemoveIssueLabel { number, .. }
+                | Action::ReopenIssue { number } => Some(*number),
+                _ => None,
+            };
+
+            if let Some(number) = issue_number
+                && deleted_issues.contains(&number)
+            {
+                report.record(
+                    action,
+                    crate::actions::ActionOutcome::IssueDeleted { number },
+                )?;
+
+                continue;
+            }
 
             let outcome = executor.execute(repo, action).map_err(|error| {
                 format!(
@@ -173,6 +200,14 @@ impl ActionPlan {
                     report.processed(),
                 )
             })?;
+
+            if let crate::actions::ActionOutcome::IssueDeleted { number } = outcome {
+                deleted_issues.insert(number);
+
+                eprintln!(
+                    "Issue #{number} was deleted during execution. Skipping its remaining lifecycle actions."
+                );
+            }
 
             report.record(action, outcome).map_err(|error| {
                 format!(

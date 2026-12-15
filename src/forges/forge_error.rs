@@ -32,6 +32,10 @@ impl ForgeError {
         matches!(self, Self::Api { status: 404, .. })
     }
 
+    pub(crate) fn is_gone(&self) -> bool {
+        matches!(self, Self::Api { status: 410, .. })
+    }
+
     /// For a payload field error reported as text.
     pub(crate) fn field(message: String) -> Self {
         Self::Malformed(message)

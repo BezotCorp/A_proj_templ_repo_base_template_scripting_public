@@ -2,6 +2,8 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ActionOutcome {
     Completed,
+    IssueDeleted { number: u64 },
+    IssueLabelAlreadyAbsent,
     PullRequestMerged,
     PullRequestMergeScheduled,
     PullRequestCreated { number: u64 },

@@ -3,7 +3,9 @@ use crate::automation::{
     AutomationContext, BodyContract, BranchPolicy, Command, CommandContext, IssueLifecycle,
     ReconciliationMode, RepoScanner,
 };
-use crate::defaults::{DEFAULT_BRANCH, RECONCILE_PULL_REQUEST_HELP};
+use crate::defaults::{
+    DEFAULT_BRANCH, FLAG_RECOVER_CLOSURES, FLAG_RECOVER_DIRECTIVES, RECONCILE_PULL_REQUEST_HELP,
+};
 use crate::directives::{DirectiveReport, ManagedClosesBlock};
 use crate::forges::ForgeConfig;
 use crate::records::PullRequestRecord;
@@ -93,17 +95,17 @@ impl ReconcilePullRequest<'_> {
                     automation.issue(issue)
                 })?;
 
-            plan.update_pull_request_body(number, item.body(), neutralization.body());
+            let args = self.context.args();
 
-            if neutralization.has_rejections() {
-                neutralization.append_comment(&mut plan);
-            }
+            report.schedule_comment_with_recovery(
+                number,
+                item.body(),
+                &mut plan,
+                args.has_flag(FLAG_RECOVER_DIRECTIVES),
+            )?;
 
-            if let Some(comment) = report.comment_body(number) {
-                let marker = DirectiveReport::comment_marker(number);
-
-                plan.upsert_issue_comment(number, &marker, &comment);
-            }
+            neutralization
+                .schedule_with_recovery(&mut plan, args.has_flag(FLAG_RECOVER_CLOSURES))?;
         }
 
         if report.has_unresolved() {

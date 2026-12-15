@@ -11,6 +11,8 @@ pub(crate) struct ActionReport {
     issue_comments: usize,
     reopened_issues: usize,
     removed_labels: usize,
+    deleted_issue_actions: usize,
+    already_absent_labels: usize,
 }
 
 impl ActionReport {
@@ -27,13 +29,27 @@ impl ActionReport {
             {
                 self.created_pull_requests.push(number);
             }
+            (
+                Action::AddIssueLabel { number, .. }
+                | Action::RemoveIssueLabel { number, .. }
+                | Action::ReopenIssue { number },
+                ActionOutcome::IssueDeleted { number: deleted },
+            ) if *number == deleted && deleted > 0 => {
+                self.deleted_issue_actions += 1;
+            }
+            (Action::RemoveIssueLabel { .. }, ActionOutcome::IssueLabelAlreadyAbsent) => {
+                self.already_absent_labels += 1;
+            }
             (Action::AddIssueLabel { .. }, ActionOutcome::Completed) => {
                 self.added_labels += 1;
             }
             (Action::UpdatePullRequestBody { .. }, ActionOutcome::Completed) => {
                 self.pull_request_bodies += 1;
             }
-            (Action::UpsertIssueComment { .. }, ActionOutcome::Completed) => {
+            (
+                Action::UpsertIssueComment { .. } | Action::UpdateExistingIssueComment { .. },
+                ActionOutcome::Completed,
+            ) => {
                 self.issue_comments += 1;
             }
             (Action::ReopenIssue { .. }, ActionOutcome::Completed) => {
@@ -70,6 +86,14 @@ impl ActionReport {
         self.removed_labels
     }
 
+    pub(crate) fn deleted_issue_actions(&self) -> usize {
+        self.deleted_issue_actions
+    }
+
+    pub(crate) fn already_absent_labels(&self) -> usize {
+        self.already_absent_labels
+    }
+
     pub(crate) fn processed(&self) -> usize {
         self.created_pull_requests.len()
             + self.merged_pull_requests.len()
@@ -79,5 +103,7 @@ impl ActionReport {
             + self.issue_comments
             + self.reopened_issues
             + self.removed_labels
+            + self.deleted_issue_actions
+            + self.already_absent_labels
     }
 }

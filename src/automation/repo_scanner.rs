@@ -71,11 +71,14 @@ impl<'a> Command for RepoScanner<'a> {
             // Identities are published to the central registry before any data using them.
             let users = resolver.resolve(&forge.provider(), &raw.external_users(), mode)?;
 
-            let (data, report) = Consolidator::new(&users, &started_at)
+            let (mut data, report) = Consolidator::new(&users, &started_at)
                 .consolidate(if incremental { existing } else { None }, &raw)?;
             let data = match (incremental, ScanData::from_snapshot(&snapshot)) {
                 // A rebuild that finds the same data keeps the previous sync time.
-                (false, Ok(Some(existing))) => data.keep_sync_time_if_unchanged(&existing)?,
+                (false, Ok(Some(existing))) => {
+                    data.retain_conflict_baselines(&existing);
+                    data.keep_sync_time_if_unchanged(&existing)?
+                }
                 _ => data,
             };
 

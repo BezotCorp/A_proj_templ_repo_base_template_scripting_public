@@ -57,6 +57,61 @@ impl<'a> BreakingScopeResolver<'a> {
         (scopes, complete)
     }
 
+    pub(crate) fn components_for_directories(
+        &mut self,
+        head: &str,
+        directories: &BTreeSet<String>,
+    ) -> Result<BTreeMap<String, String>, String> {
+        if directories.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+
+        let mut reader = GitObjectReader::open(self.worktree)?;
+
+        self.resolve_directories(&mut reader, head, directories)
+    }
+
+    fn resolve_directories(
+        &mut self,
+        reader: &mut GitObjectReader,
+        revision: &str,
+        directories: &BTreeSet<String>,
+    ) -> Result<BTreeMap<String, String>, String> {
+        let mut components = BTreeMap::new();
+
+        for directory in directories {
+            if directory.contains(['\n', '\r']) {
+                continue;
+            }
+
+            if let Some(component) = self.find_component(reader, revision, directory)? {
+                components.insert(directory.clone(), component);
+            }
+        }
+
+        Ok(components)
+    }
+
+    pub(crate) fn component_revisions(
+        &mut self,
+        base: &str,
+        head: &str,
+        previous_directories: &BTreeSet<String>,
+        current_directories: &BTreeSet<String>,
+    ) -> Result<(BTreeMap<String, String>, BTreeMap<String, String>), String> {
+        if previous_directories.is_empty() && current_directories.is_empty() {
+            return Ok((BTreeMap::new(), BTreeMap::new()));
+        }
+
+        let mut reader = GitObjectReader::open(self.worktree)?;
+
+        let previous = self.resolve_directories(&mut reader, base, previous_directories)?;
+
+        let current = self.resolve_directories(&mut reader, head, current_directories)?;
+
+        Ok((previous, current))
+    }
+
     fn find_component(
         &mut self,
         reader: &mut GitObjectReader,

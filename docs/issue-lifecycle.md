@@ -1,0 +1,85 @@
+# Issue lifecycle
+
+Issue lifecycle commands synchronize development status labels and issue
+state through the shared forge action executor.
+
+## Development merge
+
+```bash
+automation done-in-dev-status --mode on-dev-merge --pr 42
+```
+
+The pull request must target the development branch and be merged.
+
+Open issues referenced by effective `Closes` directives receive
+the development status label. Closed issues and issues already carrying
+the label require no action.
+
+## Issue closure
+
+```bash
+automation done-in-dev-status --mode on-issue-closed --issue 12
+```
+
+The development status label is removed when the scanned issue is closed.
+
+An open issue retains its current label.
+
+## Reopening
+
+```bash
+automation reopen-on-dev --pr 42
+```
+
+A development pull request may reopen referenced issues before it is merged.
+
+| Current issue state | Development label | Scheduled actions    |
+| ------------------- | ----------------- | -------------------- |
+| Open                | Absent            | None                 |
+| Open                | Present           | Remove label         |
+| Closed              | Absent            | Reopen               |
+| Closed              | Present           | Reopen, remove label |
+
+## Directive processing
+
+Two issue directives are supported.
+
+```text
+Closes #12
+Reopen #13
+```
+
+Both directives are case-insensitive.
+
+The shared directive report evaluates pull request input and commit
+messages. Rejected references do not contribute to lifecycle operations.
+
+The resolver uses explicit developer decisions, commit ancestry and
+persisted issue conflict baselines.
+
+An unresolved conflict prevents application of the entire action plan.
+
+The current issue state determines which operations remain necessary.
+
+See [Issue directives](issue-directives.md) for the complete rules.
+
+## Configuration
+
+Both commands accept `--repo <owner/repo>` and `--label <label>`.
+
+The default development status label is defined by the shared label
+configuration.
+
+## Data consistency
+
+Commands read the repository automation scan. Refresh the scan after a
+pull request merge, issue closure or previous mutation before evaluating
+the resulting state.
+
+Incomplete pull request commit data prevents lifecycle mutations.
+
+A missing referenced issue prevents application of the action plan.
+
+The planner avoids scheduling operations already satisfied by the scanned
+state. Forge writes are executed sequentially and are not transactional.
+After a partial failure, refresh the scan before retrying.

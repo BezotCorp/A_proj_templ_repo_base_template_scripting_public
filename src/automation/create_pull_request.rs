@@ -60,11 +60,7 @@ impl<'a> CreatePullRequest<'a> {
     }
 
     fn generated_body(body: &str) -> bool {
-        body.starts_with("### Description\n\nThis pull request merges the `")
-            && body.contains("\n### Validation Gate\n")
-            && body.contains("\n### Issue Outcomes\n")
-            && body.contains("\n### Key Changes\n")
-            && body.contains("\n#### Change Footprint\n")
+        crate::directives::DirectiveSources::generated(body)
     }
 }
 
@@ -117,24 +113,46 @@ impl CreatePullRequest<'_> {
 
         let effective_title = existing.as_ref().map_or(title, |pull| pull.meta().title());
 
-        let messages = commits
-            .iter()
-            .map(|commit| commit.message())
-            .collect::<Vec<_>>()
-            .join("\n");
-
         let previous_body = existing.as_ref().map_or("", RawPullRequest::body);
 
-        let payload = format!("{effective_title}\n{previous_body}\n{messages}");
+        let development_label = args.resolve_development_label()?;
 
-        let body = BodyContract::new(self.context).render(&PullRequestDescription {
-            base_branch: base,
-            head_branch: head,
-            base_sha: &base_sha,
-            head_sha: &head_sha,
-            commits: &commits,
-            payload: &payload,
-        })?;
+        let mut directives = crate::directives::DirectiveReport::analyze(
+            effective_title,
+            previous_body,
+            &commits,
+            &std::collections::BTreeMap::new(),
+            &development_label,
+        )?;
+
+        if directives.has_unresolved()
+            && let Some(pull) = existing.as_ref()
+        {
+            let cache = crate::scan::ScanLoader::load(args)?;
+
+            if let Some(stored) = cache.pull_request(pull.meta().number())
+                && stored.base_branch() == base
+                && stored.head_sha() == head_sha
+                && stored.commits_complete()
+            {
+                directives = crate::directives::DirectiveReport::analyze(
+                    effective_title,
+                    previous_body,
+                    &commits,
+                    stored.directive_conflicts(),
+                    &development_label,
+                )?;
+            }
+        }
+
+        let body = BodyContract::new(self.context).render(&PullRequestDescription::new(
+            base,
+            head,
+            &base_sha,
+            &head_sha,
+            &commits,
+            &directives,
+        ))?;
 
         if let Some(pull) = existing {
             let number = pull.meta().number();

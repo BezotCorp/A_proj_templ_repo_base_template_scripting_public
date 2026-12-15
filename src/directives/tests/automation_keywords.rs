@@ -1,57 +1,66 @@
 use crate::directives::AutomationKeywords;
 
 #[test]
-fn parse_maps_every_spelling_to_its_keyword() {
-    for closing in ["close", "closes", "fixes", "Fixes", "  CLOSES "] {
-        assert!(AutomationKeywords::parse(closing) == Some(AutomationKeywords::Closes));
-    }
-    for reopening in ["reopen", "Reopens"] {
-        assert!(AutomationKeywords::parse(reopening) == Some(AutomationKeywords::Reopen));
-    }
-    assert!(AutomationKeywords::parse("cancel-closes") == Some(AutomationKeywords::CancelCloses));
+fn accepts_closes_and_reopen() {
+    assert_eq!(
+        AutomationKeywords::parse("Closes"),
+        Some(AutomationKeywords::Closes)
+    );
+    assert_eq!(
+        AutomationKeywords::parse("Reopen"),
+        Some(AutomationKeywords::Reopen)
+    );
 }
 
 #[test]
-fn parse_ignores_unknown_words() {
-    assert!(AutomationKeywords::parse("resolves").is_none());
-    assert!(AutomationKeywords::parse("").is_none());
+fn keywords_are_case_insensitive() {
+    assert_eq!(
+        AutomationKeywords::parse("  CLOSES "),
+        Some(AutomationKeywords::Closes)
+    );
+    assert_eq!(
+        AutomationKeywords::parse("REOPEN"),
+        Some(AutomationKeywords::Reopen)
+    );
 }
 
 #[test]
-fn action_predicates_match_their_keyword_only() {
+fn unsupported_keywords_are_rejected() {
+    for keyword in ["close", "fixes", "reopens", "cancel-closes", "resolves", ""] {
+        assert!(AutomationKeywords::parse(keyword).is_none());
+    }
+}
+
+#[test]
+fn closing_and_reopening_are_distinct() {
     assert!(AutomationKeywords::Closes.is_closing_action());
-    assert!(!AutomationKeywords::Reopen.is_closing_action());
+    assert!(!AutomationKeywords::Closes.is_reopening_action());
     assert!(AutomationKeywords::Reopen.is_reopening_action());
-    assert!(!AutomationKeywords::CancelCloses.is_reopening_action());
-    assert!(AutomationKeywords::CancelCloses.is_cancellation());
-    assert!(!AutomationKeywords::Closes.is_cancellation());
+    assert!(!AutomationKeywords::Reopen.is_closing_action());
 }
 
 #[test]
-fn parse_directives_reads_explicit_decisions() {
+fn explicit_decisions_use_their_own_syntax() {
     let payload = "Directive Decision: #12 => close\nDirective Decision: #13 => reopen";
 
-    let directives = AutomationKeywords::parse_directives(payload).expect("valid payload");
+    let decisions = AutomationKeywords::parse_directives(payload).expect("valid decisions");
 
-    assert_eq!(directives.len(), 2);
-    assert!(directives["#12"] == AutomationKeywords::Closes);
-    assert!(directives["#13"] == AutomationKeywords::Reopen);
+    assert_eq!(decisions["#12"], AutomationKeywords::Closes);
+    assert_eq!(decisions["#13"], AutomationKeywords::Reopen);
 }
 
 #[test]
-fn parse_directives_drops_a_decision_that_was_cancelled() {
-    let payload = "Directive Decision: #12 => close\ncancel-closes #12";
+fn repeated_identical_decisions_are_accepted() {
+    let payload = "Directive Decision: #12 => close\nDirective Decision: #12 => close";
 
-    let directives = AutomationKeywords::parse_directives(payload).expect("valid payload");
+    let decisions = AutomationKeywords::parse_directives(payload).expect("same decision");
 
-    assert!(directives.is_empty());
+    assert_eq!(decisions.len(), 1);
 }
 
 #[test]
-fn parse_directives_cancels_whatever_the_case() {
-    let payload = "Directive Decision: #12 => close\nCancel-Closes #12";
+fn contradictory_explicit_decisions_are_rejected() {
+    let payload = "Directive Decision: #12 => close\nDirective Decision: #12 => reopen";
 
-    let directives = AutomationKeywords::parse_directives(payload).expect("valid payload");
-
-    assert!(directives.is_empty());
+    assert!(AutomationKeywords::parse_directives(payload).is_err());
 }

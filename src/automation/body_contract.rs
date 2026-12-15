@@ -1,19 +1,19 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::actions::ActionPlan;
-use crate::automation::PullRequestDescription;
-use crate::automation::{AutomationContext, Command, CommandContext, ValidationGate};
+use crate::automation::{
+    AutomationContext, BreakingScopeResolver, ChangeFootprint, Command, CommandContext,
+    PullRequestDescription, ValidationGate,
+};
 use crate::constants::{
     FLAG_GH_BASE, FLAG_GH_HEAD, FLAG_GH_WORKTREE, FLAG_GH_WRITE_PR, GITHUB_OUTPUT_BASE_REF,
     GITHUB_OUTPUT_HEAD_REF, GITHUB_OUTPUT_PR_NUMBER, GITHUB_OUTPUT_SKIP,
 };
 use crate::defaults::{
-    BODY_CONTRACT_HELP, CHANGE_FOOTPRINT_LIMIT, CLOSE_KEY, CLOSED_ISSUES_HEADING, DEFAULT_WORKTREE,
-    GENERATE_PR_DESCRIPTION, GUARD_PR_BODY_CONTRACT, MERGE_PR_PREFIX, NO_CHANGED_FILES,
-    NO_KEY_CHANGES, NO_REOPENED_ISSUES, NO_RESOLVED_ISSUES, PR_BODY_MISMATCH, REOPEN_KEY,
-    REOPENED_ISSUES_HEADING, RESOLVE_PR_BODY_CONTEXT,
+    BODY_CONTRACT_HELP, DEFAULT_WORKTREE, GENERATE_PR_DESCRIPTION, GUARD_PR_BODY_CONTRACT,
+    MERGE_PR_PREFIX, NO_CHANGED_FILES, NO_KEY_CHANGES, PR_BODY_MISMATCH, RESOLVE_PR_BODY_CONTEXT,
 };
-use crate::directives::{DirectiveEvent, IssueOutcomes};
+use crate::directives::DirectiveReport;
 use crate::forges::GithubOutput;
 use crate::records::{CommitRecord, PullRequestRecord};
 
@@ -124,24 +124,30 @@ impl BodyContract<'_> {
             );
         }
 
-        let payload = item.payload();
+        let directives = DirectiveReport::analyze(
+            item.metadata().title(),
+            item.body(),
+            item.commits(),
+            item.directive_conflicts(),
+            &self.context.args().resolve_development_label()?,
+        )?;
 
-        self.render(&PullRequestDescription {
-            base_branch: &base_ref,
-            head_branch: &head_ref,
-            base_sha: item.base_sha(),
-            head_sha: item.head_sha(),
-            commits: item.commits(),
-            payload: &payload,
-        })
+        self.render(&PullRequestDescription::new(
+            &base_ref,
+            &head_ref,
+            item.base_sha(),
+            item.head_sha(),
+            item.commits(),
+            &directives,
+        ))
     }
 
     pub(crate) fn render(
         &self,
         description: &PullRequestDescription<'_>,
     ) -> Result<String, String> {
-        let base_ref = description.base_branch;
-        let head_ref = description.head_branch;
+        let base_ref = description.base_branch();
+        let head_ref = description.head_branch();
 
         let worktree = self
             .context
@@ -150,62 +156,62 @@ impl BodyContract<'_> {
             .unwrap_or_else(|_| DEFAULT_WORKTREE.to_string());
 
         let validation_gate =
-            ValidationGate::render(description.commits, self.context.git(), &worktree)?;
+            ValidationGate::render(description.commits(), self.context.git(), &worktree)?;
 
-        let issue_outcomes = Self::render_issue_outcomes(description.payload)?;
-        let key_changes = Self::render_key_changes(description.commits);
+        let issue_outcomes = description.directives().render_outcomes();
+        let key_changes = Self::render_key_changes(description.commits())?;
 
-        let footprint =
-            self.render_change_footprint(&worktree, description.base_sha, description.head_sha)?;
+        let (footprint, compact_footprint) = self.render_change_footprint(
+            &worktree,
+            description.base_sha(),
+            description.head_sha(),
+        )?;
 
-        Ok(format!(
-            "### Description\n\nThis pull request merges the `{head_ref}` branch into `{base_ref}` and summarizes resolved issues and notable changes.\n\n{validation_gate}\n\n### Issue Outcomes\n\n{issue_outcomes}\n\n### Key Changes\n\n{key_changes}\n\n#### Change Footprint\n\n{footprint}"
-        ))
+        let required = format!(
+            "### Description\n\nThis pull request merges the `{head_ref}` branch into `{base_ref}` and summarizes resolved issues and notable changes.\n\n{validation_gate}\n\n### Issue Outcomes\n\n{issue_outcomes}"
+        );
+
+        crate::automation::PullRequestBodyBudget::compose(
+            &required,
+            &key_changes,
+            &footprint,
+            &compact_footprint,
+        )
     }
 
-    fn render_issue_outcomes(payload: &str) -> Result<String, String> {
-        let outcomes = IssueOutcomes::from_events(&DirectiveEvent::parse_all(payload)?);
-
-        let lines = [
-            CLOSED_ISSUES_HEADING.to_string(),
-            String::new(),
-            Self::render_issue_lines(outcomes.closing(), CLOSE_KEY, NO_RESOLVED_ISSUES),
-            String::new(),
-            REOPENED_ISSUES_HEADING.to_string(),
-            String::new(),
-            Self::render_issue_lines(outcomes.reopening(), REOPEN_KEY, NO_REOPENED_ISSUES),
-        ];
-
-        Ok(lines.join("\n"))
-    }
-
-    fn render_issue_lines(issues: &BTreeSet<String>, prefix: &str, empty: &str) -> String {
-        if issues.is_empty() {
-            return empty.to_string();
-        }
-
-        issues
-            .iter()
-            .map(|issue| format!("- {prefix} {issue}"))
-            .collect::<Vec<_>>()
-            .join("\n")
-    }
-
-    fn render_key_changes(commits: &[CommitRecord]) -> String {
+    fn render_key_changes(commits: &[CommitRecord]) -> Result<String, String> {
         let mut groups: BTreeMap<&str, Vec<String>> = BTreeMap::new();
         let mut seen = BTreeSet::new();
+
+        let directive = crate::regex::compiled(
+            &crate::regex::ISSUE_DIRECTIVE_EVENT_REGEX,
+            "Issue directive event",
+        )?;
 
         for commit in commits {
             if !seen.insert(commit.sha()) {
                 continue;
             }
-            let subject = commit.subject();
+
+            let subject = commit.subject().trim();
+
             if subject.is_empty() || subject.starts_with(MERGE_PR_PREFIX) {
                 continue;
             }
 
+            if directive
+                .find(subject)
+                .is_some_and(|matched| matched.as_str() == subject)
+            {
+                continue;
+            }
+
             let lowered = subject.to_ascii_lowercase();
-            let bucket = if lowered.starts_with("sync") {
+
+            let bucket = if lowered.starts_with("sync")
+                || lowered.contains("merge main into dev")
+                || lowered.contains("merge dev into main")
+            {
                 "Synchronization"
             } else if lowered.starts_with("feat") {
                 "Features"
@@ -218,25 +224,37 @@ impl BodyContract<'_> {
                 || lowered.starts_with("chore")
                 || lowered.starts_with("cleanup")
             {
-                "Refactoring"
+                "Maintenance"
             } else {
                 "Other"
             };
+
             groups.entry(bucket).or_default().push(subject.to_string());
         }
 
         let mut sections = Vec::new();
-        for (bucket, items) in groups {
+
+        for bucket in [
+            "Synchronization",
+            "Features",
+            "Bug Fixes",
+            "Maintenance",
+            "Other",
+        ] {
+            let Some(items) = groups.get(bucket) else {
+                continue;
+            };
+
             sections.push(format!("#### {bucket}"));
             sections.push(String::new());
-            sections.extend(items.into_iter().map(|item| format!("- {item}")));
+            sections.extend(items.iter().map(|item| format!("- {item}")));
             sections.push(String::new());
         }
 
         if sections.is_empty() {
-            NO_KEY_CHANGES.to_string()
+            Ok(NO_KEY_CHANGES.to_string())
         } else {
-            sections.join("\n").trim_end().to_string()
+            Ok(sections.join("\n").trim_end().to_string())
         }
     }
 
@@ -245,28 +263,38 @@ impl BodyContract<'_> {
         worktree: &str,
         base_sha: &str,
         head_sha: &str,
-    ) -> Result<String, String> {
-        let files = self
-            .context
-            .git()
-            .pull_request_files(worktree, base_sha, head_sha)?;
+    ) -> Result<(String, String), String> {
+        let git = self.context.git();
 
-        if files.is_empty() {
-            return Ok(NO_CHANGED_FILES.to_string());
+        let changes = git.pull_request_changes(worktree, base_sha, head_sha)?;
+
+        if changes.is_empty() {
+            return Ok((NO_CHANGED_FILES.to_string(), NO_CHANGED_FILES.to_string()));
         }
 
-        let remaining = files.len().saturating_sub(CHANGE_FOOTPRINT_LIMIT);
+        let directories = ChangeFootprint::directories(&changes);
+        let mut resolver = BreakingScopeResolver::new(git, worktree);
 
-        let mut lines = files
-            .into_iter()
-            .take(CHANGE_FOOTPRINT_LIMIT)
-            .map(|file| format!("- `{file}`"))
-            .collect::<Vec<_>>();
+        let footprint = if ChangeFootprint::needs_previous_revision(&changes) {
+            let ancestor = git.pull_request_merge_base(worktree, base_sha, head_sha)?;
+            let deleted = git.deleted_paths(worktree, &ancestor, head_sha)?;
 
-        if remaining > 0 {
-            lines.push(format!("- {remaining} additional file(s)"));
-        }
+            let previous_directories = ChangeFootprint::previous_directories(&changes, &deleted);
 
-        Ok(lines.join("\n"))
+            let (previous, current) = resolver.component_revisions(
+                &ancestor,
+                head_sha,
+                &previous_directories,
+                &directories,
+            )?;
+
+            ChangeFootprint::build_with_history(&changes, &current, &previous, &deleted)
+        } else {
+            let components = resolver.components_for_directories(head_sha, &directories)?;
+
+            ChangeFootprint::build(&changes, &components)
+        };
+
+        Ok((footprint.render(), footprint.render_compact()))
     }
 }

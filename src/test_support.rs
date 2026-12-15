@@ -73,6 +73,7 @@ pub(crate) fn pull_request_by(
         "commits_complete": true,
         "targets_dev": true,
         "part_of_refs": part_of_refs,
+        "directive_conflicts": {},
     }))
     .expect("valid pull request record")
 }

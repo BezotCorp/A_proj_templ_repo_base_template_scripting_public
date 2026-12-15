@@ -38,6 +38,24 @@ impl CommandArgs {
         self.args.iter().any(|arg| arg == flag)
     }
 
+    pub(crate) fn resolve_development_label(&self) -> Result<String, String> {
+        if !self.has_flag(crate::constants::FLAG_GH_LABEL) {
+            return Ok(crate::constants::LABEL_DONE_IN_DEV.to_string());
+        }
+
+        let value = self
+            .extract_flag_value(crate::constants::FLAG_GH_LABEL)
+            .map_err(|_| "Missing value for --label.".to_string())?;
+
+        let label = value.trim();
+
+        if label.is_empty() || label.starts_with("--") {
+            return Err("Invalid issue label.".to_string());
+        }
+
+        Ok(label.to_string())
+    }
+
     pub(crate) fn resolve_repo(&self) -> Result<String, String> {
         self.extract_flag_value(FLAG_GH_REPO)
             .ok()

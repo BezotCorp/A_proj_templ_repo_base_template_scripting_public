@@ -1,40 +1,41 @@
 use crate::directives::AutomationKeywords;
 use crate::regex::{ISSUE_DIRECTIVE_EVENT_REGEX, compiled};
 
-/// One `<keyword> #issue` mention found in a text.
 pub(crate) struct DirectiveEvent {
     keyword: AutomationKeywords,
-    /// The mention is explicitly negated and must not count as a directive.
     rejected: bool,
     issue: String,
 }
 
 impl DirectiveEvent {
-    /// Every recognised directive mention of `payload`, in order of appearance.
     pub(crate) fn parse_all(payload: &str) -> Result<Vec<Self>, String> {
         let regex = compiled(&ISSUE_DIRECTIVE_EVENT_REGEX, "Issue directive event")?;
+        let mut events = Vec::new();
 
-        Ok(regex
-            .captures_iter(payload)
-            .filter_map(|capture| {
-                // The pattern guarantees a known keyword and an `#<digits>` issue reference;
-                // should it ever not hold, the mention is skipped rather than blocking the run.
-                let event = capture
-                    .get(1)
-                    .zip(capture.get(3))
-                    .and_then(|(keyword, issue)| {
-                        Some(Self {
-                            keyword: AutomationKeywords::parse(keyword.as_str())?,
-                            rejected: capture.get(2).is_some(),
-                            issue: issue.as_str().to_string(),
-                        })
-                    });
-                if event.is_none() {
-                    eprintln!("Ignoring unreadable directive '{}'.", &capture[0]);
-                }
-                event
-            })
-            .collect())
+        for capture in regex.captures_iter(payload) {
+            let keyword = capture
+                .get(1)
+                .and_then(|value| AutomationKeywords::parse(value.as_str()))
+                .ok_or_else(|| "Invalid issue directive keyword.".to_string())?;
+
+            let reference = capture
+                .get(3)
+                .ok_or_else(|| "Missing issue directive reference.".to_string())?
+                .as_str();
+
+            let number = reference
+                .trim_start_matches('#')
+                .parse::<u64>()
+                .map_err(|error| format!("Invalid issue reference {reference}: {error}"))?;
+
+            events.push(Self {
+                keyword,
+                rejected: capture.get(2).is_some(),
+                issue: format!("#{number}"),
+            });
+        }
+
+        Ok(events)
     }
 
     pub(crate) fn keyword(&self) -> AutomationKeywords {

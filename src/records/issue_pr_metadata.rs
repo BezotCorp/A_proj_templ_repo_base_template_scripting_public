@@ -61,6 +61,10 @@ impl IssuePrMetadata {
         &self.created_at
     }
 
+    pub(crate) fn labels(&self) -> &[String] {
+        &self.labels
+    }
+
     pub(crate) fn has_label(&self, label: &str) -> bool {
         self.labels.iter().any(|existing| existing == label)
     }

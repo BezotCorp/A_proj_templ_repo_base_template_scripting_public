@@ -1,5 +1,10 @@
 mod branch_policy;
 mod breaking_change_analysis;
+mod change_category;
+mod change_footprint;
+mod git_file_change;
+mod issue_transition;
+mod pull_request_body_budget;
 mod sync_branches;
 mod validation_gate;
 mod workflow_pull_request;

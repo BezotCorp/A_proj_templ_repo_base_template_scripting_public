@@ -1,36 +1,15 @@
 use std::process::Command;
 
+use crate::commands::GitFileChange;
 use crate::records::CommitRecord;
 
-use crate::constants::{FLAG_GIT_NAME_ONLY, GIT_COMMAND, GIT_WORKTREE_ARG};
+use crate::constants::{GIT_COMMAND, GIT_WORKTREE_ARG};
 
 pub(crate) struct GitCli;
 
 impl GitCli {
     pub(crate) fn new() -> Self {
         Self
-    }
-
-    fn diff_name_only(&self, worktree: &str, range: &str) -> Result<Vec<String>, String> {
-        let output = Command::new(GIT_COMMAND)
-            .args([
-                GIT_WORKTREE_ARG,
-                worktree,
-                "diff",
-                FLAG_GIT_NAME_ONLY,
-                "-z",
-                range,
-                "--",
-            ])
-            .output()
-            .map_err(|error| format!("Failed to spawn git diff: {error}"))?;
-
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            return Err(format!("git diff --name-only {range} failed: {stderr}"));
-        }
-
-        Self::parse_paths(&output.stdout)
     }
 
     /// Return the paths changed by one immutable commit.
@@ -66,12 +45,12 @@ impl GitCli {
     }
 
     /// Compare the pull request head with its merge base.
-    pub(crate) fn pull_request_files(
+    pub(crate) fn pull_request_changes(
         &self,
         worktree: &str,
         base: &str,
         head: &str,
-    ) -> Result<Vec<String>, String> {
+    ) -> Result<Vec<GitFileChange>, String> {
         Self::validate_commit_sha(base)?;
         Self::validate_commit_sha(head)?;
 
@@ -79,9 +58,37 @@ impl GitCli {
             return Err("Inconsistent Git object identifier lengths.".to_string());
         }
 
+        if base == head {
+            return Ok(Vec::new());
+        }
+
         let range = format!("{base}...{head}");
 
-        self.diff_name_only(worktree, &range)
+        let output = Command::new(GIT_COMMAND)
+            .args([
+                GIT_WORKTREE_ARG,
+                worktree,
+                "diff",
+                "--numstat",
+                "-z",
+                "--find-renames",
+                "--no-ext-diff",
+                "--no-textconv",
+                &range,
+                "--",
+            ])
+            .output()
+            .map_err(|error| format!("Failed to inspect pull request changes: {error}"))?;
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+
+            return Err(format!(
+                "Git change statistics failed for {range}: {stderr}"
+            ));
+        }
+
+        GitFileChange::parse_all(&output.stdout)
     }
 
     fn parse_paths(bytes: &[u8]) -> Result<Vec<String>, String> {
@@ -202,6 +209,109 @@ impl GitCli {
         }
 
         Ok(commits)
+    }
+
+    pub(crate) fn pull_request_merge_base(
+        &self,
+        worktree: &str,
+        base: &str,
+        head: &str,
+    ) -> Result<String, String> {
+        Self::validate_commit_sha(base)?;
+        Self::validate_commit_sha(head)?;
+
+        if base.len() != head.len() {
+            return Err("Inconsistent Git object identifier lengths.".to_string());
+        }
+
+        if base == head {
+            return Ok(base.to_string());
+        }
+
+        let output = Command::new(GIT_COMMAND)
+            .args([
+                GIT_WORKTREE_ARG,
+                worktree,
+                "merge-base",
+                "--all",
+                base,
+                head,
+            ])
+            .output()
+            .map_err(|error| format!("Failed to resolve Git merge base: {error}"))?;
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+
+            return Err(format!("Cannot resolve pull request merge base: {stderr}"));
+        }
+
+        let content = std::str::from_utf8(&output.stdout)
+            .map_err(|error| format!("Invalid merge base encoding: {error}"))?;
+
+        let mut candidates = content.lines().filter(|line| !line.is_empty());
+
+        let ancestor = candidates
+            .next()
+            .ok_or_else(|| "No common Git ancestor found.".to_string())?;
+
+        if candidates.next().is_some() {
+            return Err(
+                "Multiple Git merge bases prevent reliable component attribution.".to_string(),
+            );
+        }
+
+        Self::validate_commit_sha(ancestor)?;
+
+        if ancestor.len() != base.len() {
+            return Err("Inconsistent Git merge base identifier length.".to_string());
+        }
+
+        Ok(ancestor.to_string())
+    }
+
+    pub(crate) fn deleted_paths(
+        &self,
+        worktree: &str,
+        ancestor: &str,
+        head: &str,
+    ) -> Result<std::collections::BTreeSet<String>, String> {
+        Self::validate_commit_sha(ancestor)?;
+        Self::validate_commit_sha(head)?;
+
+        if ancestor.len() != head.len() {
+            return Err("Inconsistent Git object identifier lengths.".to_string());
+        }
+
+        if ancestor == head {
+            return Ok(std::collections::BTreeSet::new());
+        }
+
+        let output = Command::new(GIT_COMMAND)
+            .args([
+                GIT_WORKTREE_ARG,
+                worktree,
+                "diff",
+                "--name-only",
+                "--diff-filter=D",
+                "--find-renames",
+                "--no-ext-diff",
+                "--no-textconv",
+                "-z",
+                ancestor,
+                head,
+                "--",
+            ])
+            .output()
+            .map_err(|error| format!("Failed to inspect removed paths: {error}"))?;
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+
+            return Err(format!("Cannot inspect removed paths: {stderr}"));
+        }
+
+        Ok(Self::parse_paths(&output.stdout)?.into_iter().collect())
     }
 
     fn validate_commit_sha(sha: &str) -> Result<(), String> {

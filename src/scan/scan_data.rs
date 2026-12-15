@@ -138,6 +138,20 @@ impl ScanData {
 
     /// Keep the sync time of `existing` when both hold the same data, so that an unchanged
     /// rebuild produces byte-identical files and therefore no commit.
+    pub(crate) fn retain_conflict_baselines(&mut self, existing: &Self) {
+        let previous = existing
+            .pull_requests()
+            .iter()
+            .map(|pr| (pr.metadata().number(), pr))
+            .collect::<BTreeMap<_, _>>();
+
+        for pull in &mut self.pull_requests {
+            if let Some(stored) = previous.get(&pull.metadata().number()) {
+                pull.retain_matching_baselines(stored);
+            }
+        }
+    }
+
     pub(crate) fn keep_sync_time_if_unchanged(self, existing: &Self) -> Result<Self, String> {
         let same = self.issues == existing.issues
             && self.pull_requests == existing.pull_requests

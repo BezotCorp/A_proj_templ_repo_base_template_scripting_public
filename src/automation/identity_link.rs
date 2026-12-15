@@ -1,5 +1,4 @@
-use crate::automation::Command;
-use crate::automation::CommandContext;
+use crate::automation::{Command, CommandContext};
 use crate::constants::{FLAG_EXTERNAL_ID, FLAG_INTERNAL_ID, FLAG_LOGIN};
 use crate::defaults::IDENTITY_LINK_HELP;
 use crate::forges::ForgeConfig;

@@ -108,14 +108,12 @@ fn head_and_sync_time_are_the_ones_given() {
 
 #[test]
 fn open_pull_requests_leaves_out_closed_ones() {
-    // A closed item is built the way it is read back: from its serialized form.
-    let closed = serde_json::from_value(serde_json::json!({
-        "body": "", "base_branch": "dev", "base_sha": "", "head_branch": "f", "head_sha": "",
-        "merged": false, "merged_at": null, "commits": [], "commits_complete": true,
-        "targets_dev": true, "part_of_refs": [],
-        "metadata": serde_json::to_value(issue_with(8, &[], &[], false).metadata()).expect("serializable"),
-    }))
-    .expect("valid pull request record");
+    let mut serialized = serde_json::to_value(pull_request(8)).expect("serializable pull request");
+
+    serialized["metadata"] = serde_json::to_value(issue_with(8, &[], &[], false).metadata())
+        .expect("serializable metadata");
+
+    let closed = serde_json::from_value(serialized).expect("valid closed pull request record");
 
     let data = ScanData::new(
         Vec::new(),

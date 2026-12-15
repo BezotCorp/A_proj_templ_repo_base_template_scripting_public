@@ -62,7 +62,8 @@ impl<'a> Consolidator<'a> {
                     })?
                     .refresh(pull.raw(), self.users)?,
                 CollectedCommits::Fetched(fetched) => {
-                    let fresh = self.pull_record(pull.raw(), fetched)?;
+                    let mut fresh = self.pull_record(pull.raw(), fetched)?;
+                    fresh.refresh_directive_conflicts(pulls.get(&number), &issues)?;
                     let differs = pulls.get(&number) != Some(&fresh);
                     (fresh, differs)
                 }

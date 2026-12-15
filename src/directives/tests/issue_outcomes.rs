@@ -1,51 +1,72 @@
-use crate::directives::{DirectiveEvent, IssueOutcomes};
+use crate::directives::{DirectiveDecision, DirectiveEvent, IssueOutcomes};
 
 fn outcomes(payload: &str) -> IssueOutcomes {
     IssueOutcomes::from_events(&DirectiveEvent::parse_all(payload).expect("valid payload"))
 }
 
-fn names(issues: &std::collections::BTreeSet<String>) -> Vec<&str> {
-    issues.iter().map(String::as_str).collect()
+#[test]
+fn closure_and_reopening_are_collected_separately() {
+    let outcomes = outcomes("Closes #1\nReopen #2");
+
+    assert!(outcomes.closing().contains("#1"));
+    assert!(outcomes.reopening().contains("#2"));
 }
 
 #[test]
-fn closing_and_reopening_are_collected_apart() {
-    let outcomes = outcomes("closes #1\nfixes #2\nreopens #3");
-
-    assert_eq!(names(outcomes.closing()), ["#1", "#2"]);
-    assert_eq!(names(outcomes.reopening()), ["#3"]);
-}
-
-#[test]
-fn a_rejected_mention_counts_for_nothing() {
-    let outcomes = outcomes("closes rejected #1\nreopens rejected #2");
+fn rejected_directives_have_no_effect() {
+    let outcomes = outcomes("Closes rejected #1\nReopen rejected #2");
 
     assert!(outcomes.closing().is_empty());
     assert!(outcomes.reopening().is_empty());
 }
 
 #[test]
-fn a_cancellation_removes_the_close_that_came_before() {
-    let outcomes = outcomes("closes #1\ncloses #2\ncancel-closes #1");
+fn repeated_references_are_deduplicated() {
+    let outcomes = outcomes("Closes #12\nCloses #12");
 
-    assert_eq!(names(outcomes.closing()), ["#2"]);
+    assert_eq!(outcomes.closing().len(), 1);
 }
 
 #[test]
-fn a_cancellation_does_not_touch_reopens() {
-    let outcomes = outcomes("reopens #1\ncancel-closes #1");
+fn similar_issue_numbers_remain_distinct() {
+    let outcomes = outcomes("Closes #12\nReopen #123");
 
-    assert_eq!(names(outcomes.reopening()), ["#1"]);
+    assert!(outcomes.conflicting().is_empty());
 }
 
 #[test]
-fn conflicting_lists_issues_both_closed_and_reopened() {
-    let outcomes = outcomes("closes #1\nreopens #1\ncloses #2\nreopens #3");
+fn conflicting_references_are_detected() {
+    let outcomes = outcomes("Closes #12\nReopen #12");
 
-    assert_eq!(outcomes.conflicting(), ["#1"]);
+    assert_eq!(outcomes.conflicting(), ["#12"]);
 }
 
 #[test]
-fn no_conflict_without_overlap() {
-    assert!(outcomes("closes #1\nreopens #2").conflicting().is_empty());
+fn close_decision_removes_reopening() {
+    let mut outcomes = outcomes("Closes #12\nReopen #12");
+
+    outcomes.decide("#12", DirectiveDecision::Close);
+
+    assert!(outcomes.closing().contains("#12"));
+    assert!(outcomes.reopening().is_empty());
+}
+
+#[test]
+fn reopen_decision_removes_closure() {
+    let mut outcomes = outcomes("Closes #12\nReopen #12");
+
+    outcomes.decide("#12", DirectiveDecision::Reopen);
+
+    assert!(outcomes.reopening().contains("#12"));
+    assert!(outcomes.closing().is_empty());
+}
+
+#[test]
+fn unresolved_issues_can_be_excluded_from_both_lists() {
+    let mut outcomes = outcomes("Closes #12\nReopen #12");
+
+    outcomes.exclude("#12");
+
+    assert!(outcomes.closing().is_empty());
+    assert!(outcomes.reopening().is_empty());
 }

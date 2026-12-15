@@ -1,69 +1,103 @@
-use crate::automation::AutomationContext;
-use crate::directives::{AutomationKeywords, DirectiveDecision, DirectiveEvent, IssueOutcomes};
-use crate::regex::{SOURCE_BRANCH_REGEX, compiled};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+
+use crate::directives::{
+    AutomationKeywords, DecisionOrigin, DirectiveDecision, DirectiveEvent, DirectiveHistory,
+    DirectiveSources, IssueOutcomes,
+};
+use crate::records::{CommitRecord, IssueConflictBaseline};
 
 pub(crate) struct DirectiveScan {
     explicit: BTreeMap<String, DirectiveDecision>,
-    inferred: BTreeMap<String, DirectiveDecision>,
+    history: DirectiveHistory,
     outcomes: IssueOutcomes,
-    source_branch_count: usize,
+    external: IssueOutcomes,
+    inputs: String,
 }
 
 impl DirectiveScan {
-    pub(crate) fn allows_inference(&self) -> bool {
-        self.source_branch_count <= 1
-    }
+    pub(crate) fn collect(
+        title: &str,
+        body: &str,
+        commits: &[CommitRecord],
+    ) -> Result<Self, String> {
+        let inputs = DirectiveSources::inputs(body)?;
+        let external_payload = format!("{title}\n{inputs}");
 
-    pub(crate) fn explicit(&self, issue: &str) -> Option<DirectiveDecision> {
-        self.explicit.get(issue).copied()
-    }
+        let external_events = DirectiveEvent::parse_all(&external_payload)?;
+        let external = IssueOutcomes::from_events(&external_events);
+        let mut outcomes = IssueOutcomes::from_events(&external_events);
 
-    pub(crate) fn inferred(&self, issue: &str) -> Option<DirectiveDecision> {
-        self.inferred.get(issue).copied()
-    }
+        let history = DirectiveHistory::collect(commits, &mut outcomes)?;
 
-    pub(crate) fn new(context: &AutomationContext) -> Result<Self, String> {
-        let item = context.item()?;
-        let commit_messages = item.commit_messages();
-        let body_and_commit_payload = format!("{}\n{}", item.body(), commit_messages);
-        let payload = format!("{}\n{}", item.metadata().title(), body_and_commit_payload);
-        let explicit = AutomationKeywords::parse_directives(&payload)?
+        let mut explicit_payload = external_payload;
+
+        for commit in commits {
+            explicit_payload.push('\n');
+            explicit_payload.push_str(commit.message());
+        }
+
+        let explicit = AutomationKeywords::parse_directives(&explicit_payload)?
             .into_iter()
-            .filter_map(|(issue, keyword)| {
-                DirectiveDecision::from_keyword(keyword).map(|decision| (issue, decision))
-            })
-            .collect::<BTreeMap<_, _>>();
-
-        let outcomes = IssueOutcomes::from_events(&DirectiveEvent::parse_all(&payload)?);
-        let inferred =
-            DirectiveDecision::infer(&DirectiveEvent::parse_all(&body_and_commit_payload)?);
+            .map(|(issue, keyword)| (issue, DirectiveDecision::from_keyword(keyword)))
+            .collect();
 
         Ok(Self {
             explicit,
-            inferred,
+            history,
             outcomes,
-            source_branch_count: Self::count_source_branches(&commit_messages)?,
+            external,
+            inputs,
         })
+    }
+
+    pub(crate) fn resolve(
+        &self,
+        issue: &str,
+        baselines: &BTreeMap<String, IssueConflictBaseline>,
+        development_label: &str,
+    ) -> Option<(DirectiveDecision, DecisionOrigin)> {
+        if let Some(decision) = self.explicit.get(issue) {
+            return Some((*decision, DecisionOrigin::ExplicitDirective));
+        }
+
+        let external_close = self.external.closing().contains(issue);
+        let external_reopen = self.external.reopening().contains(issue);
+
+        if external_close && external_reopen {
+            return None;
+        }
+
+        if let Some(decision) = self.history.latest(issue) {
+            if (decision == DirectiveDecision::Close && external_reopen)
+                || (decision == DirectiveDecision::Reopen && external_close)
+            {
+                return None;
+            }
+
+            return Some((decision, DecisionOrigin::CommitAncestry));
+        }
+
+        if self.history.ambiguous_commit(issue) || external_close || external_reopen {
+            return None;
+        }
+
+        let sources = self.history.sources(issue);
+
+        if sources.len() < 2 {
+            return None;
+        }
+
+        baselines
+            .get(issue)
+            .filter(|baseline| baseline.matches(&sources))
+            .map(|baseline| baseline.resolution(development_label))
     }
 
     pub(crate) fn conflicting_issues(&self) -> Vec<String> {
         self.outcomes.conflicting()
     }
 
-    fn count_source_branches(commit_messages: &str) -> Result<usize, String> {
-        let source_branch_regex = compiled(&SOURCE_BRANCH_REGEX, "Source branch")?;
-        let branches = source_branch_regex
-            .captures_iter(commit_messages)
-            .filter_map(|capture| capture.get(1))
-            .map(|value| value.as_str().trim().to_string())
-            .filter(|value| !value.is_empty())
-            .collect::<BTreeSet<_>>();
-
-        Ok(if branches.is_empty() {
-            1
-        } else {
-            branches.len()
-        })
+    pub(crate) fn into_parts(self) -> (IssueOutcomes, String) {
+        (self.outcomes, self.inputs)
     }
 }

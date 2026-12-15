@@ -11,8 +11,8 @@ The generated description contains the following sections.
 - Description
 - Validation Gate
 - Issue Outcomes
-  - Closes/Fixes
-  - Reopened
+  - Closes
+  - Reopen
 - Key Changes
   - Change Footprint
 
@@ -281,3 +281,43 @@ A response without a valid pull request number interrupts the operation.
 
 A subsequent invocation searches for an existing matching pull request
 before attempting creation again.
+
+## Change footprint details
+
+The generated footprint includes aggregate Git statistics, file categories,
+affected directories and identified Cargo and npm components.
+
+See [Change footprint](change-footprint.md) for collection rules,
+component discovery and presentation limits.
+
+## Issue resolution
+
+Effective closures and reopening references are rendered separately.
+
+Resolved conflicts include the selected decision and its origin.
+Unresolved conflicts include developer decision instructions.
+
+The same resolution implementation is used by description generation,
+conflict validation and issue lifecycle actions.
+
+See [Issue directives](issue-directives.md).
+
+## Description size policy
+
+The generated description uses an internal budget of 60,000 UTF-8 bytes.
+
+The renderer tries the following representations in order:
+
+1. Full commit summary and detailed change footprint.
+2. Full commit summary and compact change statistics.
+3. Commit category counts and compact change statistics.
+4. Compact change statistics without individual commit subjects.
+5. Mandatory sections with explicit omission notices.
+
+The description, validation gate, issue outcomes and conflict decisions
+are retained in every representation.
+
+Generation fails if the mandatory content cannot fit within the budget.
+
+All planned pull request body mutations are checked before the first
+forge action is executed.

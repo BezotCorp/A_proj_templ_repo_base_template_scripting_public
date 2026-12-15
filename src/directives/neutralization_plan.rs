@@ -93,15 +93,16 @@ impl<'pr> NeutralizationPlan<'pr> {
 
         Ok(pattern
             .replace_all(body, |captures: &regex::Captures<'_>| {
+                let prefix = captures.name("prefix").map(|m| m.as_str()).unwrap_or("");
                 let keyword = captures.name("kw").map(|m| m.as_str()).unwrap_or(CLOSE_KEY);
                 let whitespace = captures.name("ws").map(|m| m.as_str()).unwrap_or(" ");
                 let rejected = captures.name("rej").map(|m| m.as_str()).unwrap_or("");
                 let reference = captures.name("ref").map(|m| m.as_str()).unwrap_or_default();
 
                 if rejected.is_empty() {
-                    format!("{keyword}{whitespace}rejected {reference}")
+                    format!("{prefix}{keyword}{whitespace}rejected {reference}")
                 } else {
-                    format!("{keyword}{whitespace}{rejected}{reference}")
+                    format!("{prefix}{keyword}{whitespace}{rejected}{reference}")
                 }
             })
             .to_string())
@@ -112,10 +113,11 @@ impl<'pr> NeutralizationPlan<'pr> {
 
         Ok(pattern
             .replace_all(body, |captures: &regex::Captures<'_>| {
+                let prefix = captures.name("prefix").map(|m| m.as_str()).unwrap_or("");
                 let keyword = captures.name("kw").map(|m| m.as_str()).unwrap_or(CLOSE_KEY);
                 let whitespace = captures.name("ws").map(|m| m.as_str()).unwrap_or(" ");
                 let reference = captures.name("ref").map(|m| m.as_str()).unwrap_or_default();
-                format!("{keyword}{whitespace}{reference}")
+                format!("{prefix}{keyword}{whitespace}{reference}")
             })
             .to_string())
     }
@@ -130,7 +132,7 @@ impl<'pr> NeutralizationPlan<'pr> {
             r"rejected\s+"
         };
         Regex::new(&format!(
-            r"(?i)\b(?P<kw>(?:closes|fixes))\b(?P<ws>\s+){rejected}(?P<ref>[^\s]*#{issue_number})\b"
+            r"(?i)(?P<prefix>^|[^\w-])(?P<kw>closes)\b(?P<ws>\s+){rejected}(?P<ref>[^\s]*#{issue_number})\b"
         ))
         .map_err(|error| format!("Closure marker regex failed: {error}"))
     }

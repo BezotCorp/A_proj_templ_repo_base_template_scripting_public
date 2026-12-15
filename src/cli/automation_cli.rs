@@ -4,6 +4,7 @@ use crate::automation::{Command, CommandContext};
 use crate::cli::CommandArgs;
 use crate::constants::{FLAG_HELP, FLAG_HELP_SHORT};
 use crate::defaults::CREATE_PULL_REQUEST;
+use crate::defaults::DONE_IN_DEV_STATUS;
 use crate::defaults::{
     AUTO_ADD_CLOSES, AUTOMATION_BRANCH, CLOSURE_NEUTRALIZER, CLOSURE_NEUTRALIZER_REEVALUATE,
     CLOSURE_NEUTRALIZER_SKIP_CHECK, DIRECTIVE_CONFLICT_GUARD, GENERATE_PR_DESCRIPTION,
@@ -66,6 +67,7 @@ impl AutomationCli {
         use crate::automation::ClosureNeutralizer;
         use crate::automation::CreatePullRequest;
         use crate::automation::DirectiveConflictGuard;
+        use crate::automation::DoneInDevStatus;
         use crate::automation::IdentityLink;
         use crate::automation::IssueReopenOnDev;
         use crate::automation::MergeSyncPullRequest;
@@ -85,6 +87,7 @@ impl AutomationCli {
             GENERATE_PR_DESCRIPTION | GUARD_PR_BODY_CONTRACT | RESOLVE_PR_BODY_CONTEXT => {
                 Some(Box::new(BodyContract::new(context)))
             }
+            DONE_IN_DEV_STATUS => Some(Box::new(DoneInDevStatus::new(context))),
             REOPEN_ON_DEV => Some(Box::new(IssueReopenOnDev::new(context))),
             REFRESH_PR_VALIDATION => Some(Box::new(RefreshPrValidation::new(context))),
             RESOLVE_WORKFLOW_RUN_PR => Some(Box::new(ResolveWorkflowRunPr::new(context))),
@@ -121,6 +124,7 @@ impl AutomationCli {
         println!("  {DIRECTIVE_CONFLICT_GUARD}    Guard Closes/Reopen conflicts in a PR");
         println!("  {GENERATE_PR_DESCRIPTION}    Generate or write the PR body contract");
         println!("  {GUARD_PR_BODY_CONTRACT}    Fail if the PR body is out of sync");
+        println!("  {DONE_IN_DEV_STATUS}    Synchronize issue development status labels");
         println!("  {REOPEN_ON_DEV}    Reopen issues referenced by a PR targeting dev");
         println!("  {RESOLVE_PR_BODY_CONTEXT}    Resolve body sync context for GitHub Actions");
         println!("  {IDENTITY_LINK}    Link a forge account to an existing internal identity");

@@ -151,6 +151,16 @@ impl ActionPlan {
         executor: &dyn ActionExecutor,
         repo: &str,
     ) -> Result<ActionReport, String> {
+        for action in &self.actions {
+            match action {
+                Action::CreatePullRequest { body, .. }
+                | Action::UpdatePullRequestBody { body, .. } => {
+                    crate::automation::PullRequestBodyBudget::validate(body)?;
+                }
+                _ => {}
+            }
+        }
+
         let mut report = ActionReport::default();
 
         for action in &self.actions {

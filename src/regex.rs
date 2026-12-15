@@ -22,26 +22,24 @@ pub(crate) fn captured_numbers(regex: &Regex, text: &str, group: usize) -> BTree
         .collect()
 }
 
-pub(crate) static ISSUE_REF_REGEX: LazyRegex =
-    LazyLock::new(|| Regex::new(r"(?i)\b(closes|fixes)\b\s+(rejected\s+)?[^#\s]*#([0-9]+)"));
+pub(crate) static ISSUE_REF_REGEX: LazyRegex = LazyLock::new(|| {
+    Regex::new(r"(?i)(?:^|[^\w-])(closes)\b[ \t]+(rejected[ \t]+)?[^#\s]*#([1-9][0-9]*)\b")
+});
 
 pub(crate) static REJECTED_REGEX: LazyRegex =
-    LazyLock::new(|| Regex::new(r"(?i)\b(closes|fixes)\s+rejected\s+(#[0-9]+)\b"));
+    LazyLock::new(|| Regex::new(r"(?i)\b(closes)[ \t]+rejected[ \t]+(#[1-9][0-9]*)\b"));
 
 pub(crate) static CHECKBOX_REGEX: LazyRegex = LazyLock::new(|| Regex::new(r"- \[[ xX]\]"));
 
-pub(crate) static DIRECTIVE_DECISION_REGEX: LazyRegex =
-    LazyLock::new(|| Regex::new(r"(?im)^Directive Decision:\s*(#\d+)\s*=>\s*(close|reopen)\s*$"));
-
-pub(crate) static ISSUE_DIRECTIVE_EVENT_REGEX: LazyRegex = LazyLock::new(|| {
-    Regex::new(r"(?i)\b(cancel-closes|closes|fixes|reopen|reopens)\b\s+(rejected\s+)?(#\d+)")
+pub(crate) static DIRECTIVE_DECISION_REGEX: LazyRegex = LazyLock::new(|| {
+    Regex::new(
+        r"(?im)^Directive Decision:[ \t]*(#[1-9][0-9]*)[ \t]*=>[ \t]*(close|reopen)[ \t]*\r?$",
+    )
 });
 
-pub(crate) static REOPEN_REF_REGEX: LazyRegex =
-    LazyLock::new(|| Regex::new(r"(?i)\breopens?\b\s+(?:rejected\s+)?[^#\s]*#([0-9]+)"));
-
-pub(crate) static SOURCE_BRANCH_REGEX: LazyRegex =
-    LazyLock::new(|| Regex::new(r"(?m)^Merge pull request #[0-9]+ from [^/]+/(.+)$"));
+pub(crate) static ISSUE_DIRECTIVE_EVENT_REGEX: LazyRegex = LazyLock::new(|| {
+    Regex::new(r"(?i)(?:^|[^\w-])(closes|reopen)\b[ \t]+(rejected[ \t]+)?(#[1-9][0-9]*)\b")
+});
 
 pub(crate) static REFERENCE_IN_TEXT_REGEX: LazyRegex =
     LazyLock::new(|| Regex::new(r"(?:^|[^\w])#?(\d+)\b"));
@@ -75,5 +73,5 @@ pub(crate) static BREAKING_CHANGE_DISABLED_REGEX: LazyRegex = LazyLock::new(|| {
 });
 
 pub(crate) static CLOSURE_REFERENCE_REGEX: LazyRegex = LazyLock::new(|| {
-    Regex::new(r"(?i)(?:closes|fixes)[[:space:]]+(?:rejected[[:space:]]+)?(#[0-9]+)")
+    Regex::new(r"(?i)(?:^|[^\w-])closes[ \t]+(?:rejected[ \t]+)?(#[1-9][0-9]*)\b")
 });

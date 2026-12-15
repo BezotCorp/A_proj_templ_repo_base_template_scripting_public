@@ -29,15 +29,14 @@ pub(crate) const UNABLE_TO_RESOLVE_BASE_HEAD_REFS: &str =
     "Unable to resolve base/head refs for PR #";
 pub(crate) const AUTOMATION_BRANCH: &str = "automation-branch";
 pub(crate) const GUARD_COMMENT_TITLE: &str = "### Directive Conflict Guard";
-pub(crate) const MULTI_SOURCE_BRANCH_REASON: &str =
-    "Closes + Reopen detected across multiple source branches; explicit decision required.";
 pub(crate) const NO_EXPLICIT_DECISION_REASON: &str =
-    "Closes + Reopen detected without explicit decision.";
+    "Insufficient evidence to resolve conflicting intentions.";
 pub(crate) const CLOSE_KEY: &str = "Closes";
 pub(crate) const REOPEN_KEY: &str = "Reopen";
 
 pub(crate) const DEFAULT_WORKTREE: &str = ".";
 pub(crate) const DEFAULT_PER_PAGE: u32 = 100;
+pub(crate) const PR_BODY_MAX_BYTES: usize = 60_000;
 pub(crate) const CHANGE_FOOTPRINT_LIMIT: usize = 24;
 
 pub(crate) const RESOLVE_PR_BODY_CONTEXT: &str = "resolve-pr-body-context";
@@ -49,6 +48,16 @@ pub(crate) const CLOSURE_NEUTRALIZER: &str = "closure-neutralizer";
 pub(crate) const CLOSURE_NEUTRALIZER_REEVALUATE: &str = "closure-neutralizer-reevaluate";
 pub(crate) const CLOSURE_NEUTRALIZER_SKIP_CHECK: &str = "closure-neutralizer-skip-check";
 pub(crate) const DIRECTIVE_CONFLICT_GUARD: &str = "directive-conflict-guard";
+pub(crate) const DONE_IN_DEV_STATUS: &str = "done-in-dev-status";
+pub(crate) const ON_DEV_MERGE: &str = "on-dev-merge";
+pub(crate) const ON_ISSUE_CLOSED: &str = "on-issue-closed";
+pub(crate) const DONE_IN_DEV_STATUS_HELP: &str = "Usage: automation done-in-dev-status --mode on-dev-merge --pr <number> [--repo <owner/repo>] [--label <label>]\n\
+         Usage: automation done-in-dev-status --mode on-issue-closed --issue <number> [--repo <owner/repo>] [--label <label>]\n\
+         \n\
+         Mark open issues resolved by a merged development pull request.\n\
+         Remove the development status label when an issue is closed.\n\
+         Reads the repository automation scan before planning forge actions.";
+
 pub(crate) const REOPEN_ON_DEV: &str = "reopen-on-dev";
 pub(crate) const SCAN: &str = "scan";
 pub(crate) const IDENTITY_LINK: &str = "identity-link";
@@ -98,14 +107,14 @@ pub(crate) const IDENTITY_LINK_HELP: &str = "Usage: automation identity-link --i
 pub(crate) const DIRECTIVE_CONFLICT_GUARD_HELP: &str = "Usage: automation directive-conflict-guard --pr <number> [--repo <owner/repo>]\n\
          \n\
          Reads scan/*.ron from one revision of the repository's automation-branch.\n\
-         Detects issues referenced by both Closes/Fixes and Reopen in the PR\n\
+         Detects issues referenced by both Closes and Reopen in the PR\n\
          title, body, or PR commit messages. Writes a managed decision block\n\
          into the PR body and fails when conflicts remain unresolved.";
 pub(crate) const ISSUE_REOPEN_ON_DEV_HELP: &str = "Usage: automation reopen-on-dev --pr <number> [--repo <owner/repo>] [--label <label>]\n\
          \n\
-         Reads scan/*.ron from one revision of the repository's automation-branch.\n\
-         If the PR targets dev, every `reopen #N` reference in the PR title,\n\
-         body, or PR commit messages reopens the issue and removes done-in-dev.";
+         Read the repository automation scan and evaluate development PR directives.\n\
+         Reopen referenced issues when necessary and remove their development status label.\n\
+         Rejected directives are ignored. Unresolved conflicts require an explicit decision.";
 
 pub(crate) const FLAG_VALUE_REQUIRED: &str = "flag requires a value";
 pub(crate) const FLAG_REQUIRED: &str = "flag is required";
@@ -118,17 +127,15 @@ pub(crate) const MISSING_PR_NUMBER: &str = "Missing PR number. Use --pr <number>
 pub(crate) const PR_BODY_MISMATCH: &str = "PR body contract mismatch after auto-sync.";
 pub(crate) const BREAKING_CHANGE_GATE: &str = "### Validation Gate\n\n- Breaking change";
 pub(crate) const NO_BREAKING_CHANGE_GATE: &str = "### Validation Gate\n\n- No breaking change";
-pub(crate) const CLOSED_ISSUES_HEADING: &str = "#### Closes/Fixes";
-pub(crate) const REOPENED_ISSUES_HEADING: &str = "#### Reopened";
-pub(crate) const NO_RESOLVED_ISSUES: &str = "- No resolved issues detected.";
-pub(crate) const NO_REOPENED_ISSUES: &str = "- No reopened issues detected.";
+pub(crate) const CLOSED_ISSUES_HEADING: &str = "#### Closes";
+pub(crate) const REOPENED_ISSUES_HEADING: &str = "#### Reopen";
 pub(crate) const NO_KEY_CHANGES: &str = "- No significant items detected.";
 pub(crate) const NO_CHANGED_FILES: &str = "- No changed files detected for this branch range.";
 pub(crate) const MERGE_PR_PREFIX: &str = "Merge pull request #";
 
-pub(crate) const DIRECTIVE_DECISIONS_HEADING: &str = "### Issue Directive Decisions";
-pub(crate) const RESOLVED_DECISIONS_HEADING: &str = "Resolved decisions:";
-pub(crate) const UNRESOLVED_CONFLICTS_HEADING: &str = "Unresolved conflicts (merge blocked):";
+pub(crate) const DIRECTIVE_DECISIONS_HEADING: &str = "#### Directive decisions";
+pub(crate) const RESOLVED_DECISIONS_HEADING: &str = "##### Resolved conflicts";
+pub(crate) const UNRESOLVED_CONFLICTS_HEADING: &str = "##### Unresolved conflicts (merge blocked)";
 pub(crate) const DECISION_FORMAT_HEADING: &str = "Required decision format:";
 pub(crate) const CLOSE_DECISION_EXAMPLE: &str = "- `Directive Decision: #<issue> => close`";
 pub(crate) const REOPEN_DECISION_EXAMPLE: &str = "- `Directive Decision: #<issue> => reopen`";
@@ -138,8 +145,7 @@ pub(crate) const MISSING_LABEL_REASON: &str = "label issue-required-missing is s
 pub(crate) const AUTO_CLOSES_UPDATED_BODY: &str = "Updated body with auto-managed Closes refs.";
 pub(crate) const GUARD_UNRESOLVED_MESSAGE: &str =
     "Unresolved Closes/Reopen conflicts detected. Add explicit directive decisions in PR body.";
-pub(crate) const GUARD_RESOLVED_MESSAGE: &str =
-    "Directive conflicts resolved via explicit decisions or issue state.";
+pub(crate) const GUARD_RESOLVED_MESSAGE: &str = "Directive conflicts resolved using developer decisions, commit ancestry or recorded issue state.";
 pub(crate) const NEUTRALIZATION_HEADING: &str = "### Closure Neutralization Status";
 pub(crate) const NO_NEUTRALIZATION_MESSAGE: &str =
     "No non-compliant closure refs detected. No neutralization applied.";

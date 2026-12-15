@@ -32,6 +32,7 @@ pub(crate) const FLAG_HELP: &str = "--help";
 pub(crate) const FLAG_HELP_SHORT: &str = "-h";
 pub(crate) const FLAG_FORGE: &str = "--forge";
 pub(crate) const FLAG_FORGE_URL: &str = "--forge-url";
+pub(crate) const FLAG_REMOTE: &str = "--remote";
 pub(crate) const FLAG_FULL: &str = "--full";
 pub(crate) const FLAG_STRICT_IDENTITIES: &str = "--strict-identities";
 pub(crate) const FLAG_INTERNAL_ID: &str = "--internal-id";

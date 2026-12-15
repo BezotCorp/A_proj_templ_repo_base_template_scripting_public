@@ -178,9 +178,12 @@ pub(crate) const RESOLVE_WORKFLOW_RUN_PR_HELP: &str =
 
 pub(crate) const CREATE_PULL_REQUEST: &str = "create-pull-request";
 
-pub(crate) const CREATE_PULL_REQUEST_HELP: &str = "Usage: automation create-pull-request --head <branch> [--base <branch>] [--title <title>] [--expected-head <sha>] [--allow-to-merge] [--repo <owner/repo>]\n\
+pub(crate) const CREATE_PULL_REQUEST_HELP: &str = "Usage: automation create-pull-request [--head <branch>] [--base <branch>] [--title <title>] [--expected-head <sha>] [--allow-to-merge] [--repo <owner/repo>] [--forge github|gitea] [--forge-url <url>] [--remote <name>]\n\
          \n\
-         Ensure that a published forge branch has a pull request.\n\
+         Ensure that the resolved source branch has a pull request.\n\
+         Workflow runs automatically resolve their forge, repository and source branch.\n\
+         Local runs resolve Git remotes and the current branch; an interactive terminal asks only when multiple valid choices remain.\n\
+         Explicit flags always override detected context.\n\
          Pull requests are created as drafts by default.\n\
          --allow-to-merge creates a ready pull request or promotes an existing draft.";
 

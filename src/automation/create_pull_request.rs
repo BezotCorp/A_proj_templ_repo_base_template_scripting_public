@@ -1,8 +1,6 @@
 use crate::actions::ActionPlan;
-use crate::automation::{BranchPolicy, Command, CommandContext, PullRequestMatch};
-use crate::constants::{
-    FLAG_ALLOW_TO_MERGE, FLAG_EXPECTED_HEAD, FLAG_GH_BASE, FLAG_GH_HEAD, FLAG_GH_TITLE,
-};
+use crate::automation::{Command, CommandContext, PullRequestContextResolver, PullRequestMatch};
+use crate::constants::{FLAG_ALLOW_TO_MERGE, FLAG_GH_HEAD};
 use crate::defaults::{
     AUTOMATED_PULL_REQUEST_LABEL, CREATE_PULL_REQUEST_HELP, PULL_REQUEST_BOOTSTRAP_BODY,
 };
@@ -24,11 +22,6 @@ impl<'a> CreatePullRequest<'a> {
             .extract_flag_value(flag)
             .ok()
             .filter(|value| !value.trim().is_empty() && !value.starts_with("--"))
-    }
-
-    fn required(&self, flag: &str) -> Result<String, String> {
-        self.optional(flag)
-            .ok_or_else(|| format!("Missing required value for {flag}."))
     }
 
     fn find(
@@ -72,6 +65,33 @@ impl<'a> CreatePullRequest<'a> {
         expected_head: Option<&str>,
         labels: &[&str],
     ) -> Result<Option<u64>, String> {
+        let args = self.context.args();
+        let repo = args.resolve_repo()?;
+        let config = ForgeConfig::from_args(args)?;
+
+        self.ensure_on(
+            &config,
+            &repo,
+            title,
+            base,
+            head,
+            allow_to_merge,
+            expected_head,
+            labels,
+        )
+    }
+
+    fn ensure_on(
+        &self,
+        config: &ForgeConfig,
+        repo: &str,
+        title: &str,
+        base: &str,
+        head: &str,
+        allow_to_merge: bool,
+        expected_head: Option<&str>,
+        labels: &[&str],
+    ) -> Result<Option<u64>, String> {
         BranchName::validate(base)?;
         BranchName::validate(head)?;
 
@@ -89,9 +109,6 @@ impl<'a> CreatePullRequest<'a> {
             return Err("Invalid expected pull request head.".to_string());
         }
 
-        let args = self.context.args();
-        let repo = args.resolve_repo()?;
-        let config = ForgeConfig::from_args(args)?;
         let forge = config.connect().map_err(|error| error.to_string())?;
         let forge = forge.as_ref();
 
@@ -217,34 +234,28 @@ impl<'a> CreatePullRequest<'a> {
 
 impl Command for CreatePullRequest<'_> {
     fn run(&self) -> Result<(), String> {
-        let head = self.required(FLAG_GH_HEAD)?;
+        let resolver = PullRequestContextResolver::new(self.context.args());
 
-        let base = match self.optional(FLAG_GH_BASE) {
-            Some(base) => base,
-            None => {
-                let Some(target) = BranchPolicy::pull_request_target(&head)? else {
-                    println!("Branch '{head}' does not require automatic pull request creation.");
-                    return Ok(());
-                };
+        let Some(resolved) = resolver.resolve()? else {
+            let branch = self
+                .optional(FLAG_GH_HEAD)
+                .unwrap_or_else(|| "current branch".to_string());
 
-                target.to_string()
-            }
+            println!("Branch '{branch}' does not require automatic pull request creation.");
+
+            return Ok(());
         };
 
-        let title = match self.optional(FLAG_GH_TITLE) {
-            Some(title) => title,
-            None => BranchPolicy::pull_request_title(&head)?,
-        };
-
-        let expected_head = self.optional(FLAG_EXPECTED_HEAD);
         let allow_to_merge = self.context.args().has_flag(FLAG_ALLOW_TO_MERGE);
 
-        self.ensure(
-            &title,
-            &base,
-            &head,
+        self.ensure_on(
+            resolved.forge(),
+            resolved.repository(),
+            resolved.title(),
+            resolved.base(),
+            resolved.head(),
             allow_to_merge,
-            expected_head.as_deref(),
+            resolved.expected_head(),
             &[AUTOMATED_PULL_REQUEST_LABEL],
         )?;
 

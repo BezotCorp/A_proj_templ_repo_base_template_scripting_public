@@ -1,8 +1,8 @@
 use crate::actions::ActionPlan;
 use crate::automation::{AutomationContext, Command, CommandContext, ValidationGate};
-use crate::constants::FLAG_GH_WORKTREE;
-use crate::defaults::{DEFAULT_WORKTREE, REFRESH_PR_VALIDATION_HELP};
+use crate::defaults::REFRESH_PR_VALIDATION_HELP;
 use crate::forges::ForgeConfig;
+use crate::storage::GitStore;
 
 pub(crate) struct RefreshPrValidation<'a> {
     context: &'a CommandContext,
@@ -33,14 +33,21 @@ impl Command for RefreshPrValidation<'_> {
             ));
         }
 
-        let worktree = args
-            .extract_flag_value(FLAG_GH_WORKTREE)
-            .unwrap_or_else(|_| DEFAULT_WORKTREE.to_string());
-
-        let gate = ValidationGate::render(item.commits(), self.context.git(), &worktree)?;
-
         let config = ForgeConfig::from_args(args)?;
         let forge = config.connect().map_err(|error| error.to_string())?;
+
+        let remote = forge
+            .git_remote(&repo)
+            .map_err(|error| format!("Failed to resolve Git remote for PR #{number}: {error}"))?;
+
+        let store = GitStore::open(remote)?;
+
+        store.prepare_analysis(&[
+            (item.base_branch(), item.base_sha()),
+            (item.head_branch(), item.head_sha()),
+        ])?;
+
+        let gate = ValidationGate::render(item.commits(), &store)?;
 
         let current = forge
             .pull_request(&repo, number)

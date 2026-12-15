@@ -1,5 +1,5 @@
-//! CLI binary providing automation primitives for GitHub Actions workflows.
-//! Called from GitHub Actions workflows via `cargo run -- automation <subcommand>`.
+//! CLI binary providing forge-independent repository automation primitives.
+//! Workflow runtimes and local Git context are resolved by the automation layer.
 mod actions;
 mod automation;
 mod cli;

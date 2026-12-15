@@ -15,6 +15,21 @@ pub(crate) struct ForgeConfig {
 }
 
 impl ForgeConfig {
+    pub(crate) fn from_target(kind: ForgeKind, url: &str) -> Result<Self, String> {
+        let web_url = BaseUrl::parse(url)?;
+        let api_url = kind.api_url(&web_url);
+        let token = kind
+            .token_from_env()
+            .ok_or_else(|| kind.missing_token_message())?;
+
+        Ok(Self {
+            kind,
+            web_url,
+            api_url,
+            token,
+        })
+    }
+
     pub(crate) fn connect(&self) -> Result<Box<dyn Forge>, ForgeError> {
         Ok(match self.kind() {
             ForgeKind::Github => Box::new(GithubForge::new(self)?),
@@ -50,18 +65,7 @@ impl ForgeConfig {
                 )
             })?;
 
-        let web_url = BaseUrl::parse(&url)?;
-        let api_url = kind.api_url(&web_url);
-        let token = kind
-            .token_from_env()
-            .ok_or_else(|| kind.missing_token_message())?;
-
-        Ok(Self {
-            kind,
-            web_url,
-            api_url,
-            token,
-        })
+        Self::from_target(kind, &url)
     }
 
     pub(crate) fn kind(&self) -> ForgeKind {

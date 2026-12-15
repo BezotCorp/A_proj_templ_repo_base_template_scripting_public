@@ -1,6 +1,6 @@
 use crate::automation::{BreakingChangeAnalysis, BreakingScopeResolver};
-use crate::commands::GitCli;
 use crate::records::CommitRecord;
+use crate::storage::GitStore;
 
 /// Builds and replaces the managed validation section of a pull request.
 pub(crate) struct ValidationGate;
@@ -8,12 +8,8 @@ pub(crate) struct ValidationGate;
 impl ValidationGate {
     const HEADING: &str = "### Validation Gate";
 
-    pub(crate) fn render(
-        commits: &[CommitRecord],
-        git: &GitCli,
-        worktree: &str,
-    ) -> Result<String, String> {
-        let mut resolver = BreakingScopeResolver::new(git, worktree);
+    pub(crate) fn render(commits: &[CommitRecord], store: &GitStore) -> Result<String, String> {
+        let mut resolver = BreakingScopeResolver::new(store);
 
         BreakingChangeAnalysis::analyze(commits, &mut resolver).map(|analysis| analysis.render())
     }

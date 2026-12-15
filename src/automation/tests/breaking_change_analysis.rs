@@ -1,5 +1,4 @@
 use crate::automation::{BreakingChangeAnalysis, BreakingScopeResolver};
-use crate::commands::GitCli;
 use crate::records::CommitRecord;
 use serde_json::json;
 
@@ -18,8 +17,7 @@ fn commit(sha: &str, message: &str) -> Result<CommitRecord, String> {
 }
 
 fn render(commits: &[CommitRecord]) -> Result<String, String> {
-    let git = GitCli::new();
-    let mut resolver = BreakingScopeResolver::new(&git, ".");
+    let mut resolver = BreakingScopeResolver::unavailable();
 
     BreakingChangeAnalysis::analyze(commits, &mut resolver).map(|analysis| analysis.render())
 }

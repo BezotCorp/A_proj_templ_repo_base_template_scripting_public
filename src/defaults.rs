@@ -68,7 +68,7 @@ pub(crate) const RECONCILE_ISSUE_HELP: &str = "Usage: automation reconcile-issue
          Refresh repository data and reconcile affected issue and pull request state.";
 
 pub(crate) const RECONCILE_PULL_REQUEST: &str = "reconcile-pr";
-pub(crate) const RECONCILE_PULL_REQUEST_HELP: &str = "Usage: automation reconcile-pr --pr <number> [--repo <owner/repo>] [--worktree <path>] [--label <label>] [--full] [--recover-directives] [--recover-closures]\n\
+pub(crate) const RECONCILE_PULL_REQUEST_HELP: &str = "Usage: automation reconcile-pr --pr <number> [--repo <owner/repo>] [--label <label>] [--full] [--recover-directives] [--recover-closures]\n\
          \n\
          Collect repository data, resolve directives and reconcile the pull request.\n\
          Publish eligible description and issue mutations through a shared action plan.\n\

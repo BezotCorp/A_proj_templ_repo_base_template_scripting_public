@@ -114,11 +114,7 @@ jobs:
           github.event_name == 'pull_request_target' &&
           github.event.pull_request.head.repo.full_name == github.repository &&
           github.event.pull_request.head.ref != 'sync/main-into-dev' &&
-          (
-            github.event.pull_request.draft == false ||
-            github.event.action == 'opened' ||
-            github.event.action == 'reopened'
-          ) &&
+          github.event.pull_request.draft == false &&
           (
             github.event.action != 'edited' ||
             format('{0}', github.event.sender.id) != vars.AUTOMATION_GITHUB_BOT_ID
@@ -193,7 +189,6 @@ jobs:
           EVENT_ACTION: ${{ github.event.action }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_BASE: ${{ github.event.pull_request.base.ref }}
-          PR_DRAFT: ${{ github.event.pull_request.draft }}
           PUSH_EVENT: ${{ github.event.workflow_run.event }}
           PUSH_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           PUSH_HEAD: ${{ github.event.workflow_run.head_branch }}
@@ -257,11 +252,7 @@ jobs:
               ;;
 
             pull_request_target)
-              if [[ "$PR_DRAFT" == "true" ]]; then
-                [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
-
-                "$binary" automation reconcile-pr                   "${common[@]}"                   --pr "$PR_NUMBER"                   --worktree "$GITHUB_WORKSPACE"                   "${label[@]}"
-              elif [[ "$EVENT_ACTION" == "closed" && "$PR_BASE" == "main" ]]; then
+              if [[ "$EVENT_ACTION" == "closed" && "$PR_BASE" == "main" ]]; then
                 "$binary" automation sync \
                   "${common[@]}" \
                   --worktree "$GITHUB_WORKSPACE"
@@ -273,7 +264,6 @@ jobs:
                 "$binary" automation reconcile-pr \
                   "${common[@]}" \
                   --pr "$PR_NUMBER" \
-                  --worktree "$GITHUB_WORKSPACE" \
                   "${label[@]}" \
                   "${recovery[@]}" "${hierarchy[@]}"
               fi
@@ -323,7 +313,6 @@ jobs:
                   "$binary" automation reconcile-pr \
                     "${common[@]}" \
                     --pr "$MANUAL_PR" \
-                    --worktree "$GITHUB_WORKSPACE" \
                     --recover-directives \
                     --recover-closures \
                     "${label[@]}" "${hierarchy[@]}"

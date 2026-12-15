@@ -50,12 +50,20 @@ impl ActionExecutor for GithubApi {
                 base,
                 head,
                 body,
+                allow_to_merge,
             } => {
-                let created = self.create_pull_request(repo, title, base, head, body)?;
+                let created =
+                    self.create_pull_request(repo, title, base, head, body, *allow_to_merge)?;
 
                 return Ok(ActionOutcome::PullRequestCreated {
                     number: created.number(),
                 });
+            }
+            Action::MarkPullRequestReady {
+                number,
+                expected_head,
+            } => {
+                return self.mark_pull_request_ready(repo, *number, expected_head);
             }
             Action::AddIssueLabel { number, label } => {
                 return self.add_issue_label(repo, *number, label);

@@ -178,9 +178,15 @@ pub(crate) const RESOLVE_WORKFLOW_RUN_PR_HELP: &str =
 
 pub(crate) const CREATE_PULL_REQUEST: &str = "create-pull-request";
 
-pub(crate) const CREATE_PULL_REQUEST_HELP: &str = "Usage: automation create-pull-request --title <title> --base <branch> --head <branch> [--repo <owner/repo>] [--worktree <path>]";
+pub(crate) const CREATE_PULL_REQUEST_HELP: &str = "Usage: automation create-pull-request --head <branch> [--base <branch>] [--title <title>] [--expected-head <sha>] [--allow-to-merge] [--repo <owner/repo>]\n\
+         \n\
+         Ensure that a published forge branch has a pull request.\n\
+         Pull requests are created as drafts by default.\n\
+         --allow-to-merge creates a ready pull request or promotes an existing draft.";
 
 pub(crate) const AUTOMATED_PULL_REQUEST_LABEL: &str = "pull-request";
+
+pub(crate) const PULL_REQUEST_BOOTSTRAP_BODY: &str = "<!-- automation:pull-request-bootstrap -->\n\n     This pull request was created automatically from a branch published on the forge.";
 
 pub(crate) const SYNC_BRANCH: &str = "sync-branch";
 pub(crate) const SYNC_PULL_REQUEST: &str = "sync-pull-request";

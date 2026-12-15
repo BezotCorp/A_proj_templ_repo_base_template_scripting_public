@@ -415,7 +415,7 @@ fn creates_pull_request_with_complete_body() -> Result<(), String> {
                 "POST",
                 "/api/v1/repos/owner/project/pulls",
                 Some(json!({
-                    "title": "Feature",
+                    "title": "WIP: Feature",
                     "base": "dev",
                     "head": "feat/example",
                     "body": "Complete description"
@@ -431,7 +431,13 @@ fn creates_pull_request_with_complete_body() -> Result<(), String> {
 
     let mut plan = ActionPlan::new();
 
-    plan.create_pull_request("Feature", "dev", "feat/example", "Complete description")?;
+    plan.create_pull_request(
+        "Feature",
+        "dev",
+        "feat/example",
+        "Complete description",
+        false,
+    )?;
 
     let executor = executor(&server)?;
     let report = plan.apply(executor.as_ref(), REPO)?;
@@ -506,7 +512,7 @@ fn rejects_creation_response_without_pull_request_number() -> Result<(), String>
                 "POST",
                 "/api/v1/repos/owner/project/pulls",
                 Some(json!({
-                    "title": "Feature",
+                    "title": "WIP: Feature",
                     "base": "dev",
                     "head": "feat/example",
                     "body": "Complete description"
@@ -519,7 +525,13 @@ fn rejects_creation_response_without_pull_request_number() -> Result<(), String>
 
     let mut plan = ActionPlan::new();
 
-    plan.create_pull_request("Feature", "dev", "feat/example", "Complete description")?;
+    plan.create_pull_request(
+        "Feature",
+        "dev",
+        "feat/example",
+        "Complete description",
+        false,
+    )?;
 
     let executor = executor(&server)?;
     let result = plan.apply(executor.as_ref(), REPO);
@@ -538,7 +550,7 @@ fn rejects_creation_response_with_zero_number() -> Result<(), String> {
                 "POST",
                 "/api/v1/repos/owner/project/pulls",
                 Some(json!({
-                    "title": "Feature",
+                    "title": "WIP: Feature",
                     "base": "dev",
                     "head": "feat/example",
                     "body": "Complete description"
@@ -558,6 +570,7 @@ fn rejects_creation_response_with_zero_number() -> Result<(), String> {
             base: "dev".to_string(),
             head: "feat/example".to_string(),
             body: "Complete description".to_string(),
+            allow_to_merge: false,
         },
     );
 

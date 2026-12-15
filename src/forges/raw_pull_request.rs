@@ -12,6 +12,7 @@ pub(crate) struct RawPullRequest {
     head_branch: String,
     head_repository: Option<String>,
     head_sha: String,
+    draft: bool,
     merged_at: Option<String>,
 }
 
@@ -30,6 +31,7 @@ impl RawPullRequest {
                 .and_then(Value::as_str)
                 .map(str::to_string),
             head_sha: Json::required_str(value, &["head", "sha"]).map_err(malformed)?,
+            draft: value.get("draft").and_then(Value::as_bool).unwrap_or(false),
             merged_at: Json::optional_time(value, "merged_at").map_err(malformed)?,
         })
     }
@@ -60,6 +62,10 @@ impl RawPullRequest {
 
     pub(crate) fn head_sha(&self) -> &str {
         &self.head_sha
+    }
+
+    pub(crate) fn is_draft(&self) -> bool {
+        self.draft
     }
 
     pub(crate) fn merged_at(&self) -> Option<&str> {

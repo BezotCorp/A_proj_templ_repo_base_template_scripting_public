@@ -6,6 +6,7 @@ fn creation() -> Action {
         base: "dev".to_string(),
         head: "feat/example".to_string(),
         body: "Complete description".to_string(),
+        allow_to_merge: false,
     }
 }
 

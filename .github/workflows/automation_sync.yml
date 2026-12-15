@@ -1,6 +1,12 @@
 name: Repository automation
 
 on:
+  workflow_run:
+    workflows:
+      - Branch publication
+    types:
+      - completed
+
   pull_request_target:
     branches:
       - dev
@@ -69,6 +75,12 @@ jobs:
       vars.AUTOMATION_ENABLED == 'true' &&
       (
         (
+          github.event_name == 'workflow_run' &&
+          github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.head_repository.full_name == github.repository
+        ) ||
+        (
           github.event_name == 'workflow_dispatch' &&
           github.ref_name == github.event.repository.default_branch
         ) ||
@@ -102,6 +114,11 @@ jobs:
           github.event_name == 'pull_request_target' &&
           github.event.pull_request.head.repo.full_name == github.repository &&
           github.event.pull_request.head.ref != 'sync/main-into-dev' &&
+          (
+            github.event.pull_request.draft == false ||
+            github.event.action == 'opened' ||
+            github.event.action == 'reopened'
+          ) &&
           (
             github.event.action != 'edited' ||
             format('{0}', github.event.sender.id) != vars.AUTOMATION_GITHUB_BOT_ID
@@ -176,6 +193,12 @@ jobs:
           EVENT_ACTION: ${{ github.event.action }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_BASE: ${{ github.event.pull_request.base.ref }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+          PUSH_EVENT: ${{ github.event.workflow_run.event }}
+          PUSH_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          PUSH_HEAD: ${{ github.event.workflow_run.head_branch }}
+          PUSH_SHA: ${{ github.event.workflow_run.head_sha }}
+          PUSH_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           CHANGED_LABEL: ${{ github.event.label.name }}
           AUTOMATION_HIERARCHY_POLICY: ${{ vars.AUTOMATION_HIERARCHY_POLICY }}
@@ -223,8 +246,22 @@ jobs:
           fi
 
           case "$EVENT_NAME" in
+            workflow_run)
+              [[ "$PUSH_EVENT" == "push" ]]
+              [[ "$PUSH_CONCLUSION" == "success" ]]
+              [[ "$PUSH_REPOSITORY" == "$GITHUB_REPOSITORY" ]]
+              [[ -n "$PUSH_HEAD" ]]
+              [[ "$PUSH_SHA" =~ ^[0-9a-fA-F]{40}$|^[0-9a-fA-F]{64}$ ]]
+
+              "$binary" automation create-pull-request                 "${common[@]}"                 --head "$PUSH_HEAD"                 --expected-head "$PUSH_SHA"
+              ;;
+
             pull_request_target)
-              if [[ "$EVENT_ACTION" == "closed" && "$PR_BASE" == "main" ]]; then
+              if [[ "$PR_DRAFT" == "true" ]]; then
+                [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
+
+                "$binary" automation reconcile-pr                   "${common[@]}"                   --pr "$PR_NUMBER"                   --worktree "$GITHUB_WORKSPACE"                   "${label[@]}"
+              elif [[ "$EVENT_ACTION" == "closed" && "$PR_BASE" == "main" ]]; then
                 "$binary" automation sync \
                   "${common[@]}" \
                   --worktree "$GITHUB_WORKSPACE"

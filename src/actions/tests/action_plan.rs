@@ -267,6 +267,7 @@ fn plans_complete_pull_request_creation() -> Result<(), String> {
         "dev",
         "feat/example",
         "Complete description",
+        false,
     )?;
 
     let report = plan.apply(&executor, "owner/project")?;
@@ -282,6 +283,56 @@ fn plans_complete_pull_request_creation() -> Result<(), String> {
                 base: "dev".to_string(),
                 head: "feat/example".to_string(),
                 body: "Complete description".to_string(),
+                allow_to_merge: false,
+            },
+        )]
+    );
+
+    Ok(())
+}
+
+#[test]
+fn plans_ready_pull_request_creation() -> Result<(), String> {
+    let executor = RecordingExecutor::default();
+    let mut plan = ActionPlan::new();
+
+    plan.create_pull_request(
+        "Release",
+        "main",
+        "release/example",
+        "Complete description",
+        true,
+    )?;
+
+    plan.apply(&executor, "owner/project")?;
+
+    assert!(matches!(
+        &executor.calls()[0].1,
+        Action::CreatePullRequest {
+            allow_to_merge: true,
+            ..
+        }
+    ));
+
+    Ok(())
+}
+
+#[test]
+fn plans_pull_request_ready_transition() -> Result<(), String> {
+    let executor = RecordingExecutor::default();
+    let mut plan = ActionPlan::new();
+    let sha = "a".repeat(40);
+
+    plan.mark_pull_request_ready(42, &sha)?;
+    plan.apply(&executor, "owner/project")?;
+
+    assert_eq!(
+        executor.calls(),
+        vec![(
+            "owner/project".to_string(),
+            Action::MarkPullRequestReady {
+                number: 42,
+                expected_head: sha,
             },
         )]
     );
@@ -300,7 +351,10 @@ fn rejects_empty_pull_request_creation_fields() {
     ] {
         let mut plan = ActionPlan::new();
 
-        assert!(plan.create_pull_request(title, base, head, body).is_err());
+        assert!(
+            plan.create_pull_request(title, base, head, body, false)
+                .is_err()
+        );
         assert!(plan.is_empty());
     }
 }
@@ -310,7 +364,7 @@ fn rejects_identical_pull_request_branches() {
     let mut plan = ActionPlan::new();
 
     assert!(
-        plan.create_pull_request("title", "dev", "dev", "body")
+        plan.create_pull_request("title", "dev", "dev", "body", false)
             .is_err()
     );
 
@@ -373,7 +427,13 @@ fn reports_created_pull_request_number() -> Result<(), String> {
     let executor = RecordingExecutor::default();
     let mut plan = ActionPlan::new();
 
-    plan.create_pull_request("Feature", "dev", "feat/example", "Complete description")?;
+    plan.create_pull_request(
+        "Feature",
+        "dev",
+        "feat/example",
+        "Complete description",
+        false,
+    )?;
 
     let report = plan.apply(&executor, "owner/project")?;
 
@@ -388,9 +448,9 @@ fn preserves_multiple_creation_results_in_order() -> Result<(), String> {
     let executor = RecordingExecutor::default();
     let mut plan = ActionPlan::new();
 
-    plan.create_pull_request("First", "dev", "feat/first", "First body")?;
+    plan.create_pull_request("First", "dev", "feat/first", "First body", false)?;
     plan.reopen_issue(42);
-    plan.create_pull_request("Second", "dev", "feat/second", "Second body")?;
+    plan.create_pull_request("Second", "dev", "feat/second", "Second body", false)?;
 
     let report = plan.apply(&executor, "owner/project")?;
 

@@ -26,6 +26,11 @@ pub(crate) enum Action {
         base: String,
         head: String,
         body: String,
+        allow_to_merge: bool,
+    },
+    MarkPullRequestReady {
+        number: u64,
+        expected_head: String,
     },
     AddIssueLabel {
         number: u64,

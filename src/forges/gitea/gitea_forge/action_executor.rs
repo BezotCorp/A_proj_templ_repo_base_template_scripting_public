@@ -60,7 +60,18 @@ impl ActionExecutor for GiteaForge {
                 base,
                 head,
                 body,
+                allow_to_merge,
             } => {
+                let title = if *allow_to_merge
+                    || title
+                        .get(..4)
+                        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("WIP:"))
+                {
+                    title.to_string()
+                } else {
+                    format!("WIP: {title}")
+                };
+
                 let response = self
                     .transport
                     .post_json(
@@ -82,6 +93,12 @@ impl ActionExecutor for GiteaForge {
                 return Ok(ActionOutcome::PullRequestCreated {
                     number: created.number(),
                 });
+            }
+            Action::MarkPullRequestReady {
+                number,
+                expected_head,
+            } => {
+                return self.mark_pull_request_ready(repo, *number, expected_head);
             }
             Action::AddIssueLabel { number, label } => {
                 self.add_label_by_name(repo, *number, label)
@@ -140,6 +157,78 @@ impl ActionExecutor for GiteaForge {
 }
 
 impl GiteaForge {
+    fn mark_pull_request_ready(
+        &self,
+        repo: &str,
+        number: u64,
+        expected_head: &str,
+    ) -> Result<ActionOutcome, String> {
+        let path = format!("repos/{repo}/pulls/{number}");
+
+        let current = self
+            .transport
+            .get(&path)
+            .map_err(|error| format!("Failed to inspect Gitea PR #{number}: {error}"))?;
+
+        if current.pointer("/head/sha").and_then(Value::as_str) != Some(expected_head) {
+            return Err(format!("Gitea PR #{number} head changed."));
+        }
+
+        if current.get("merged").and_then(Value::as_bool) == Some(true)
+            || current.get("state").and_then(Value::as_str) != Some("open")
+        {
+            return Err(format!("Gitea PR #{number} is not open."));
+        }
+
+        if current.get("draft").and_then(Value::as_bool) != Some(true) {
+            return Ok(ActionOutcome::Completed);
+        }
+
+        let title = current
+            .get("title")
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .ok_or_else(|| format!("Gitea PR #{number} has no title."))?;
+
+        let prefix = title
+            .get(..4)
+            .filter(|prefix| prefix.eq_ignore_ascii_case("WIP:"))
+            .ok_or_else(|| {
+                format!("Gitea PR #{number} is a draft but is not an automation WIP pull request.")
+            })?;
+
+        let ready_title = title[prefix.len()..].trim_start();
+
+        if ready_title.is_empty() {
+            return Err(format!(
+                "Gitea PR #{number} has no title after its WIP prefix."
+            ));
+        }
+
+        self.transport
+            .patch(&path, &json!({ "title": ready_title }))
+            .map_err(|error| format!("Failed to mark Gitea PR #{number} ready: {error}"))?;
+
+        let refreshed = self
+            .transport
+            .get(&path)
+            .map_err(|error| format!("Failed to verify Gitea PR #{number}: {error}"))?;
+
+        if refreshed.pointer("/head/sha").and_then(Value::as_str) != Some(expected_head) {
+            return Err(format!(
+                "Gitea PR #{number} head changed while becoming ready."
+            ));
+        }
+
+        if refreshed.get("draft").and_then(Value::as_bool) == Some(true) {
+            return Err(format!(
+                "Gitea did not confirm that PR #{number} became ready."
+            ));
+        }
+
+        Ok(ActionOutcome::Completed)
+    }
+
     fn merge_pull_request(
         &self,
         repo: &str,

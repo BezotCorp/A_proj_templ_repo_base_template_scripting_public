@@ -39,3 +39,5 @@ pub(crate) const FLAG_EXTERNAL_ID: &str = "--external-id";
 pub(crate) const FLAG_LOGIN: &str = "--login";
 pub(crate) const FLAG_EVENT_PATH: &str = "--event-path";
 pub(crate) const FLAG_HEAD_REF: &str = "--head-ref";
+pub(crate) const FLAG_ALLOW_TO_MERGE: &str = "--allow-to-merge";
+pub(crate) const FLAG_EXPECTED_HEAD: &str = "--expected-head";

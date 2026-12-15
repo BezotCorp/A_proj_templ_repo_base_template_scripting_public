@@ -4,6 +4,7 @@ use crate::actions::{Action, ActionOutcome};
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct ActionReport {
     created_pull_requests: Vec<u64>,
+    ready_pull_requests: usize,
     merged_pull_requests: Vec<u64>,
     scheduled_pull_requests: Vec<u64>,
     added_labels: usize,
@@ -65,6 +66,9 @@ impl ActionReport {
                 if number > 0 =>
             {
                 self.created_pull_requests.push(number);
+            }
+            (Action::MarkPullRequestReady { .. }, ActionOutcome::Completed) => {
+                self.ready_pull_requests += 1;
             }
             (
                 Action::AddIssueLabel { number, .. }
@@ -157,6 +161,7 @@ impl ActionReport {
 
     pub(crate) fn processed(&self) -> usize {
         self.created_pull_requests.len()
+            + self.ready_pull_requests
             + self.merged_pull_requests.len()
             + self.scheduled_pull_requests.len()
             + self.added_labels

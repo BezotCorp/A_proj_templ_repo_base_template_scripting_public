@@ -182,6 +182,70 @@ impl GithubApi {
         Ok(ActionOutcome::PullRequestMergeScheduled)
     }
 
+    pub(crate) fn mark_pull_request_ready(
+        &self,
+        repo: &str,
+        number: u64,
+        expected_head: &str,
+    ) -> Result<ActionOutcome, String> {
+        let path = format!("repos/{repo}/pulls/{number}");
+
+        let pull = self
+            .transport
+            .get(&path)
+            .map_err(|error| format!("Failed to inspect GitHub PR #{number}: {error}"))?;
+
+        if pull.pointer("/head/sha").and_then(Value::as_str) != Some(expected_head) {
+            return Err(format!("GitHub PR #{number} head changed."));
+        }
+
+        if pull.get("merged").and_then(Value::as_bool) == Some(true)
+            || pull.get("state").and_then(Value::as_str) != Some("open")
+        {
+            return Err(format!("GitHub PR #{number} is not open."));
+        }
+
+        if pull.get("draft").and_then(Value::as_bool) != Some(true) {
+            return Ok(ActionOutcome::Completed);
+        }
+
+        let node_id = pull
+            .get("node_id")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| format!("GitHub PR #{number} has no node identifier."))?;
+
+        let response = self
+            .transport
+            .post_graphql(&json!({
+                "query": "mutation MarkReady($input: MarkPullRequestReadyForReviewInput!) { markPullRequestReadyForReview(input: $input) { pullRequest { id isDraft } } }",
+                "variables": {
+                    "input": {
+                        "pullRequestId": node_id
+                    }
+                }
+            }))
+            .map_err(|error| {
+                format!("Failed to mark GitHub PR #{number} ready for review: {error}")
+            })?;
+
+        let returned_id = response
+            .pointer("/data/markPullRequestReadyForReview/pullRequest/id")
+            .and_then(Value::as_str);
+
+        let draft = response
+            .pointer("/data/markPullRequestReadyForReview/pullRequest/isDraft")
+            .and_then(Value::as_bool);
+
+        if returned_id != Some(node_id) || draft != Some(false) {
+            return Err(format!(
+                "GitHub did not confirm that PR #{number} became ready for review."
+            ));
+        }
+
+        Ok(ActionOutcome::Completed)
+    }
+
     pub(crate) fn create_pull_request(
         &self,
         repo: &str,
@@ -189,6 +253,7 @@ impl GithubApi {
         base: &str,
         head: &str,
         body: &str,
+        allow_to_merge: bool,
     ) -> Result<CreatedPullRequest, String> {
         let response = self
             .transport
@@ -199,6 +264,7 @@ impl GithubApi {
                     "base": base,
                     "head": head,
                     "body": body,
+                    "draft": !allow_to_merge,
                 }),
             )
             .map_err(|error| {

@@ -74,3 +74,67 @@ fn accepts_supported_branch_names() {
         assert!(BranchName::validate(branch).is_ok(), "{branch}");
     }
 }
+
+#[test]
+fn routes_development_to_main() -> Result<(), String> {
+    assert_eq!(BranchPolicy::pull_request_target("dev")?, Some("main"));
+    Ok(())
+}
+
+#[test]
+fn routes_hotfix_to_main() -> Result<(), String> {
+    assert_eq!(
+        BranchPolicy::pull_request_target("hotfix/urgent")?,
+        Some("main")
+    );
+    Ok(())
+}
+
+#[test]
+fn routes_work_branches_to_development() -> Result<(), String> {
+    for branch in [
+        "feat/example",
+        "fix/example",
+        "chore/example",
+        "release/1.2.3",
+    ] {
+        assert_eq!(
+            BranchPolicy::pull_request_target(branch)?,
+            Some("dev"),
+            "{branch}"
+        );
+    }
+
+    Ok(())
+}
+
+#[test]
+fn excludes_non_candidate_branches_from_automatic_pull_requests() -> Result<(), String> {
+    for branch in ["main", "automation-branch", "sync/main-into-dev"] {
+        assert_eq!(BranchPolicy::pull_request_target(branch)?, None, "{branch}");
+    }
+
+    Ok(())
+}
+
+#[test]
+fn derives_conventional_pull_request_titles() -> Result<(), String> {
+    assert_eq!(
+        BranchPolicy::pull_request_title("feat/automatic-draft-pr")?,
+        "feat: automatic draft pr"
+    );
+    assert_eq!(
+        BranchPolicy::pull_request_title("fix/api_failure")?,
+        "fix: api failure"
+    );
+    assert_eq!(
+        BranchPolicy::pull_request_title("hotfix/security")?,
+        "fix: security"
+    );
+    assert_eq!(
+        BranchPolicy::pull_request_title("dev")?,
+        "chore: promote dev to main"
+    );
+
+    Ok(())
+}

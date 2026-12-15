@@ -456,7 +456,8 @@ fn creates_pull_request_with_complete_body() -> Result<(), String> {
                     "title": "Feature",
                     "base": "dev",
                     "head": "feat/example",
-                    "body": "Complete description"
+                    "body": "Complete description",
+                    "draft": true
                 })),
             )
             .with_status(201)
@@ -469,7 +470,13 @@ fn creates_pull_request_with_complete_body() -> Result<(), String> {
 
     let mut plan = ActionPlan::new();
 
-    plan.create_pull_request("Feature", "dev", "feat/example", "Complete description")?;
+    plan.create_pull_request(
+        "Feature",
+        "dev",
+        "feat/example",
+        "Complete description",
+        false,
+    )?;
 
     let executor = executor(&server)?;
     let report = plan.apply(executor.as_ref(), REPO)?;
@@ -514,7 +521,8 @@ fn propagates_pull_request_creation_conflict() -> Result<(), String> {
                     "title": "Feature",
                     "base": "dev",
                     "head": "feat/example",
-                    "body": "Complete description"
+                    "body": "Complete description",
+                    "draft": true
                 })),
             )
             .with_status(422),
@@ -528,6 +536,7 @@ fn propagates_pull_request_creation_conflict() -> Result<(), String> {
             base: "dev".to_string(),
             head: "feat/example".to_string(),
             body: "Complete description".to_string(),
+            allow_to_merge: false,
         },
     );
 
@@ -548,7 +557,8 @@ fn rejects_creation_response_without_pull_request_number() -> Result<(), String>
                     "title": "Feature",
                     "base": "dev",
                     "head": "feat/example",
-                    "body": "Complete description"
+                    "body": "Complete description",
+                    "draft": true
                 })),
             )
             .with_status(201)
@@ -558,7 +568,13 @@ fn rejects_creation_response_without_pull_request_number() -> Result<(), String>
 
     let mut plan = ActionPlan::new();
 
-    plan.create_pull_request("Feature", "dev", "feat/example", "Complete description")?;
+    plan.create_pull_request(
+        "Feature",
+        "dev",
+        "feat/example",
+        "Complete description",
+        false,
+    )?;
 
     let executor = executor(&server)?;
     let result = plan.apply(executor.as_ref(), REPO);
@@ -580,7 +596,8 @@ fn rejects_creation_response_with_zero_number() -> Result<(), String> {
                     "title": "Feature",
                     "base": "dev",
                     "head": "feat/example",
-                    "body": "Complete description"
+                    "body": "Complete description",
+                    "draft": true
                 })),
             )
             .with_status(201)
@@ -597,6 +614,7 @@ fn rejects_creation_response_with_zero_number() -> Result<(), String> {
             base: "dev".to_string(),
             head: "feat/example".to_string(),
             body: "Complete description".to_string(),
+            allow_to_merge: false,
         },
     );
 

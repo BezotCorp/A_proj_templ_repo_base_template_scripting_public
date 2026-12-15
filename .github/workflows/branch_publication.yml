@@ -1,0 +1,21 @@
+name: Branch publication
+
+on:
+  push:
+    branches-ignore:
+      - main
+      - automation-branch
+      - sync/**
+
+permissions: {}
+
+jobs:
+  signal:
+    name: Publish branch event
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+
+    steps:
+      - name: Record branch publication
+        shell: bash
+        run: echo "Branch publication accepted by the forge."

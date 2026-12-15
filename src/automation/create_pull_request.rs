@@ -1,10 +1,13 @@
 use crate::actions::ActionPlan;
-use crate::automation::{
-    BodyContract, Command, CommandContext, PullRequestDescription, PullRequestMatch,
+use crate::automation::{BranchPolicy, Command, CommandContext, PullRequestMatch};
+use crate::constants::{
+    FLAG_ALLOW_TO_MERGE, FLAG_EXPECTED_HEAD, FLAG_GH_BASE, FLAG_GH_HEAD, FLAG_GH_TITLE,
 };
-use crate::constants::{FLAG_GH_BASE, FLAG_GH_HEAD, FLAG_GH_TITLE, FLAG_GH_WORKTREE};
-use crate::defaults::{AUTOMATED_PULL_REQUEST_LABEL, CREATE_PULL_REQUEST_HELP, DEFAULT_WORKTREE};
+use crate::defaults::{
+    AUTOMATED_PULL_REQUEST_LABEL, CREATE_PULL_REQUEST_HELP, PULL_REQUEST_BOOTSTRAP_BODY,
+};
 use crate::forges::{Forge, ForgeConfig, PullScope, RawPullRequest};
+use crate::storage::BranchName;
 
 pub(crate) struct CreatePullRequest<'a> {
     context: &'a CommandContext,
@@ -15,12 +18,16 @@ impl<'a> CreatePullRequest<'a> {
         Self { context }
     }
 
-    fn required(&self, flag: &str) -> Result<String, String> {
+    fn optional(&self, flag: &str) -> Option<String> {
         self.context
             .args()
             .extract_flag_value(flag)
             .ok()
             .filter(|value| !value.trim().is_empty() && !value.starts_with("--"))
+    }
+
+    fn required(&self, flag: &str) -> Result<String, String> {
+        self.optional(flag)
             .ok_or_else(|| format!("Missing required value for {flag}."))
     }
 
@@ -37,11 +44,8 @@ impl<'a> CreatePullRequest<'a> {
         PullRequestMatch::find(pulls, repo, base, head)
     }
 
-    fn tip(forge: &dyn Forge, repo: &str, branch: &str) -> Result<String, String> {
-        forge
-            .branch_tip(repo, branch)
-            .map_err(|error| format!("Failed to resolve branch '{branch}': {error}"))?
-            .ok_or_else(|| format!("Branch '{branch}' does not exist."))
+    fn valid_sha(value: &str) -> bool {
+        matches!(value.len(), 40 | 64) && value.bytes().all(|byte| byte.is_ascii_hexdigit())
     }
 
     fn ensure_labels(
@@ -59,164 +63,117 @@ impl<'a> CreatePullRequest<'a> {
         Ok(())
     }
 
-    fn generated_body(body: &str) -> bool {
-        crate::directives::DirectiveSources::generated(body)
-    }
-}
-
-impl CreatePullRequest<'_> {
-    pub(crate) fn synchronize(
+    pub(crate) fn ensure(
         &self,
         title: &str,
         base: &str,
         head: &str,
+        allow_to_merge: bool,
+        expected_head: Option<&str>,
         labels: &[&str],
     ) -> Result<Option<u64>, String> {
-        let args = self.context.args();
-        let repo = args.resolve_repo()?;
+        BranchName::validate(base)?;
+        BranchName::validate(head)?;
 
         if base == head {
             return Err("Pull request branches must be different.".to_string());
         }
 
-        if base.contains(['\n', '\r', ':']) || head.contains(['\n', '\r', ':']) {
-            return Err("Invalid same-repository branch reference.".to_string());
+        if title.trim().is_empty() {
+            return Err("Pull request title cannot be empty.".to_string());
         }
 
-        let worktree = args
-            .extract_flag_value(FLAG_GH_WORKTREE)
-            .unwrap_or_else(|_| DEFAULT_WORKTREE.to_string());
+        if let Some(expected) = expected_head
+            && !Self::valid_sha(expected)
+        {
+            return Err("Invalid expected pull request head.".to_string());
+        }
 
+        let args = self.context.args();
+        let repo = args.resolve_repo()?;
         let config = ForgeConfig::from_args(args)?;
         let forge = config.connect().map_err(|error| error.to_string())?;
         let forge = forge.as_ref();
 
-        let existing = Self::find(forge, &repo, base, head)?;
-
-        let (base_sha, head_sha) = match &existing {
-            Some(pull) => (pull.base_sha().to_string(), pull.head_sha().to_string()),
-            None => (
-                Self::tip(forge, &repo, base)?,
-                Self::tip(forge, &repo, head)?,
-            ),
+        let Some(head_sha) = forge
+            .branch_tip(&repo, head)
+            .map_err(|error| format!("Failed to resolve branch '{head}': {error}"))?
+        else {
+            println!("Branch '{head}' no longer exists on the forge; skipping.");
+            return Ok(None);
         };
 
-        let commits = self
-            .context
-            .git()
-            .pull_request_commits(&worktree, &base_sha, &head_sha)?;
+        if let Some(expected) = expected_head
+            && head_sha != expected
+        {
+            println!(
+                "Ignoring stale publication of '{head}': expected {expected}, current forge head is {head_sha}."
+            );
+            return Ok(None);
+        }
 
-        if commits.is_empty() {
+        let base_sha = forge
+            .branch_tip(&repo, base)
+            .map_err(|error| format!("Failed to resolve branch '{base}': {error}"))?
+            .ok_or_else(|| format!("Base branch '{base}' does not exist on the forge."))?;
+
+        if base_sha == head_sha {
             println!("No commits to merge from '{head}' into '{base}'.");
             return Ok(None);
         }
 
-        let effective_title = existing.as_ref().map_or(title, |pull| pull.meta().title());
+        if let Some(existing) = Self::find(forge, &repo, base, head)? {
+            let number = existing.meta().number();
 
-        let previous_body = existing.as_ref().map_or("", RawPullRequest::body);
-
-        let development_label = args.resolve_development_label()?;
-
-        let mut directives = crate::directives::DirectiveReport::analyze(
-            effective_title,
-            previous_body,
-            &commits,
-            &std::collections::BTreeMap::new(),
-            &development_label,
-        )?;
-
-        if directives.has_unresolved()
-            && let Some(pull) = existing.as_ref()
-        {
-            let cache = crate::scan::ScanLoader::load(args)?;
-
-            if let Some(stored) = cache.pull_request(pull.meta().number())
-                && stored.base_branch() == base
-                && stored.head_sha() == head_sha
-                && stored.commits_complete()
-            {
-                directives = crate::directives::DirectiveReport::analyze(
-                    effective_title,
-                    previous_body,
-                    &commits,
-                    stored.directive_conflicts(),
-                    &development_label,
-                )?;
-            }
-        }
-
-        let body = BodyContract::new(self.context).render(&PullRequestDescription::new(
-            base,
-            head,
-            &base_sha,
-            &head_sha,
-            &commits,
-            &directives,
-        ))?;
-
-        if let Some(pull) = existing {
-            let number = pull.meta().number();
-
-            let current = forge
-                .pull_request(&repo, number)
-                .map_err(|error| format!("Failed to refresh PR #{number}: {error}"))?;
-
-            if !current.meta().is_open()
-                || current.is_merged()
-                || current.base_sha() != base_sha
-                || current.head_sha() != head_sha
-                || current.base_branch() != base
-                || current.head_branch() != head
-                || current.body() != pull.body()
-                || current.meta().title() != pull.meta().title()
-                || !current
+            if !existing.meta().is_open()
+                || existing.is_merged()
+                || existing.base_branch() != base
+                || existing.head_branch() != head
+                || existing.head_sha() != head_sha
+                || !existing
                     .head_repository()
                     .is_some_and(|source| source.eq_ignore_ascii_case(&repo))
             {
                 return Err(format!(
-                    "PR #{number} changed during preparation; retry synchronization."
+                    "Existing PR #{number} does not match the current forge branches."
                 ));
-            }
-
-            if current.body() != body
-                && !current.body().trim().is_empty()
-                && !Self::generated_body(current.body())
-            {
-                println!("PR #{number} contains a custom description; preserving it.");
-                self.ensure_labels(&repo, &current, labels)?;
-                return Ok(Some(number));
             }
 
             let mut plan = ActionPlan::new();
 
-            plan.update_pull_request_body(number, current.body(), &body);
+            plan.ensure_issue_labels(number, existing.meta().labels(), labels);
 
-            plan.ensure_issue_labels(number, current.meta().labels(), labels);
-
-            if plan.is_empty() {
-                println!("PR #{number} is already up-to-date.");
-                return Ok(Some(number));
+            if allow_to_merge && existing.is_draft() {
+                plan.mark_pull_request_ready(number, &head_sha)?;
             }
 
-            self.context.apply(&repo, &plan)?;
+            if plan.is_empty() {
+                println!(
+                    "PR #{number} already tracks '{head}' into '{base}'{}.",
+                    if existing.is_draft() {
+                        " as a draft"
+                    } else {
+                        ""
+                    }
+                );
+            } else {
+                self.context.apply(&repo, &plan)?;
 
-            println!("Synchronized PR #{number}.");
+                println!("Synchronized PR #{number} from '{head}' into '{base}'.");
+            }
 
             return Ok(Some(number));
         }
 
-        let current_base = Self::tip(forge, &repo, base)?;
-        let current_head = Self::tip(forge, &repo, head)?;
-
-        if current_base != base_sha || current_head != head_sha {
-            return Err(
-                "Branches changed during pull request preparation; retry creation.".to_string(),
-            );
-        }
-
         let mut plan = ActionPlan::new();
 
-        plan.create_pull_request(title, base, head, &body)?;
+        plan.create_pull_request(
+            title,
+            base,
+            head,
+            PULL_REQUEST_BOOTSTRAP_BODY,
+            allow_to_merge,
+        )?;
 
         let report = self.context.apply(&repo, &plan)?;
 
@@ -237,18 +194,22 @@ impl CreatePullRequest<'_> {
             || created.head_branch() != head
             || created.base_sha() != base_sha
             || created.head_sha() != head_sha
+            || created.is_draft() == allow_to_merge
             || !created
                 .head_repository()
                 .is_some_and(|source| source.eq_ignore_ascii_case(&repo))
         {
             return Err(format!(
-                "PR #{number} was created with unexpected repository, branches or revisions."
+                "PR #{number} was created with unexpected repository, branches, revisions or draft state."
             ));
         }
 
         self.ensure_labels(&repo, &created, labels)?;
 
-        println!("Created PR #{number} from '{head}' into '{base}'.");
+        println!(
+            "Created {} PR #{number} from '{head}' into '{base}'.",
+            if allow_to_merge { "ready" } else { "draft" }
+        );
 
         Ok(Some(number))
     }
@@ -256,11 +217,36 @@ impl CreatePullRequest<'_> {
 
 impl Command for CreatePullRequest<'_> {
     fn run(&self) -> Result<(), String> {
-        let title = self.required(FLAG_GH_TITLE)?;
-        let base = self.required(FLAG_GH_BASE)?;
         let head = self.required(FLAG_GH_HEAD)?;
 
-        self.synchronize(&title, &base, &head, &[AUTOMATED_PULL_REQUEST_LABEL])?;
+        let base = match self.optional(FLAG_GH_BASE) {
+            Some(base) => base,
+            None => {
+                let Some(target) = BranchPolicy::pull_request_target(&head)? else {
+                    println!("Branch '{head}' does not require automatic pull request creation.");
+                    return Ok(());
+                };
+
+                target.to_string()
+            }
+        };
+
+        let title = match self.optional(FLAG_GH_TITLE) {
+            Some(title) => title,
+            None => BranchPolicy::pull_request_title(&head)?,
+        };
+
+        let expected_head = self.optional(FLAG_EXPECTED_HEAD);
+        let allow_to_merge = self.context.args().has_flag(FLAG_ALLOW_TO_MERGE);
+
+        self.ensure(
+            &title,
+            &base,
+            &head,
+            allow_to_merge,
+            expected_head.as_deref(),
+            &[AUTOMATED_PULL_REQUEST_LABEL],
+        )?;
 
         Ok(())
     }

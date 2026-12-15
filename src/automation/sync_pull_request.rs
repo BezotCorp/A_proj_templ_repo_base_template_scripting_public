@@ -40,10 +40,12 @@ impl<'a> SyncPullRequest<'a> {
             ));
         }
 
-        let number = CreatePullRequest::new(self.context).synchronize(
+        let number = CreatePullRequest::new(self.context).ensure(
             &branches.title(),
             branches.target(),
             branches.sync(),
+            true,
+            None,
             &[SYNC_AUTOMATION_LABEL, AUTOMATED_PULL_REQUEST_LABEL],
         )?;
 

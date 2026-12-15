@@ -212,6 +212,7 @@ impl ActionPlan {
         base: &str,
         head: &str,
         body: &str,
+        allow_to_merge: bool,
     ) -> Result<(), String> {
         if title.trim().is_empty()
             || base.trim().is_empty()
@@ -230,6 +231,44 @@ impl ActionPlan {
             base: base.to_string(),
             head: head.to_string(),
             body: body.to_string(),
+            allow_to_merge,
+        });
+
+        Ok(())
+    }
+
+    pub(crate) fn mark_pull_request_ready(
+        &mut self,
+        number: u64,
+        expected_head: &str,
+    ) -> Result<(), String> {
+        if number == 0 {
+            return Err("Invalid pull request number.".to_string());
+        }
+
+        if !matches!(expected_head.len(), 40 | 64)
+            || !expected_head.bytes().all(|byte| byte.is_ascii_hexdigit())
+        {
+            return Err("Invalid expected pull request head.".to_string());
+        }
+
+        if self.actions.iter().any(|action| {
+            matches!(
+                action,
+                Action::MarkPullRequestReady {
+                    number: existing,
+                    ..
+                } if *existing == number
+            )
+        }) {
+            return Err(format!(
+                "Pull request #{number} is already scheduled to become ready."
+            ));
+        }
+
+        self.actions.push(Action::MarkPullRequestReady {
+            number,
+            expected_head: expected_head.to_string(),
         });
 
         Ok(())

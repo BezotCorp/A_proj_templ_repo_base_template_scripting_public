@@ -16,6 +16,29 @@ impl ActionExecutor for GiteaForge {
         let repo = repo.as_str();
 
         match action {
+            Action::TransitionHierarchyIssue {
+                number,
+                open,
+                relationships,
+                requirements,
+            } => {
+                return crate::forges::HierarchyMutation::execute(
+                    &self.transport,
+                    repo,
+                    *number,
+                    *open,
+                    relationships,
+                    requirements,
+                )
+                .map_err(|error| {
+                    format!("Failed to update Gitea hierarchy issue #{number}: {error}")
+                });
+            }
+            Action::LinkIssueParent { .. } => {
+                return Err(
+                    "Native parent linking is unsupported by this Gitea integration.".to_string(),
+                );
+            }
             Action::MergePullRequest {
                 number,
                 expected_head,

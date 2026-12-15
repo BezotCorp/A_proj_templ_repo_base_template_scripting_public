@@ -1207,3 +1207,99 @@ fn invalid_issue_identity_cannot_confirm_label_removal() -> Result<(), String> {
 
     server.finish()
 }
+
+#[test]
+fn hierarchy_verification_identifies_deleted_github_issues() -> Result<(), String> {
+    let server = HttpServer::start(ForgeKind::Github, vec![issue_verification(42, 410)])?;
+
+    let configuration = config(ForgeKind::Github, server.address())?;
+    let forge = configuration.connect().map_err(|error| error.to_string())?;
+
+    let availability = forge
+        .issue_availability(REPO, 42)
+        .map_err(|error| error.to_string())?;
+
+    assert_eq!(availability, crate::forges::IssueAvailability::Deleted,);
+
+    server.finish()
+}
+
+#[test]
+fn hierarchy_verification_preserves_ambiguous_github_not_found() -> Result<(), String> {
+    let server = HttpServer::start(ForgeKind::Github, vec![issue_verification(42, 404)])?;
+
+    let configuration = config(ForgeKind::Github, server.address())?;
+    let forge = configuration.connect().map_err(|error| error.to_string())?;
+
+    let availability = forge
+        .issue_availability(REPO, 42)
+        .map_err(|error| error.to_string())?;
+
+    assert_eq!(availability, crate::forges::IssueAvailability::Unavailable,);
+
+    server.finish()
+}
+
+#[test]
+fn hierarchy_verification_recognizes_accessible_github_issues() -> Result<(), String> {
+    let server = HttpServer::start(ForgeKind::Github, vec![issue_verification(42, 200)])?;
+
+    let configuration = config(ForgeKind::Github, server.address())?;
+    let forge = configuration.connect().map_err(|error| error.to_string())?;
+
+    let availability = forge
+        .issue_availability(REPO, 42)
+        .map_err(|error| error.to_string())?;
+
+    assert_eq!(availability, crate::forges::IssueAvailability::Present,);
+
+    server.finish()
+}
+
+#[test]
+fn hierarchy_verification_rejects_mismatched_issue_numbers() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![issue_verification(42, 200).with_response(json!({ "number": 43 }))],
+    )?;
+
+    let configuration = config(ForgeKind::Github, server.address())?;
+    let forge = configuration.connect().map_err(|error| error.to_string())?;
+
+    assert!(forge.issue_availability(REPO, 42).is_err());
+
+    server.finish()
+}
+
+#[test]
+fn hierarchy_verification_does_not_hide_permission_errors() -> Result<(), String> {
+    let server = HttpServer::start(ForgeKind::Github, vec![issue_verification(42, 403)])?;
+
+    let configuration = config(ForgeKind::Github, server.address())?;
+    let forge = configuration.connect().map_err(|error| error.to_string())?;
+
+    assert!(forge.issue_availability(REPO, 42).is_err());
+
+    server.finish()
+}
+
+#[test]
+fn hierarchy_verification_does_not_adopt_pull_requests_as_issues() -> Result<(), String> {
+    let server = HttpServer::start(
+        ForgeKind::Github,
+        vec![
+            issue_verification(42, 200).with_response(json!({ "number": 42, "pull_request": {} })),
+        ],
+    )?;
+
+    let configuration = config(ForgeKind::Github, server.address())?;
+    let forge = configuration.connect().map_err(|error| error.to_string())?;
+
+    let availability = forge
+        .issue_availability(REPO, 42)
+        .map_err(|error| error.to_string())?;
+
+    assert_eq!(availability, crate::forges::IssueAvailability::Unavailable,);
+
+    server.finish()
+}

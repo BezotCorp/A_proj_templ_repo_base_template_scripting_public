@@ -4,6 +4,7 @@ use crate::constants::FORGE_STATE_OPEN;
 use crate::forges::{ForgeError, UserParser};
 use crate::format::Json;
 use crate::identity::ExternalUserId;
+use crate::records::{IssueMilestone, IssueRelationships};
 
 /// Fields shared by issues and pull requests, as read from a forge payload.
 /// Contributors are still external accounts here.
@@ -19,6 +20,8 @@ pub(crate) struct RawItemMeta {
     closed_at: Option<String>,
     url: String,
     is_open: bool,
+    relationships: IssueRelationships,
+    milestone: Option<IssueMilestone>,
 }
 
 impl RawItemMeta {
@@ -29,8 +32,30 @@ impl RawItemMeta {
             .and_then(Value::as_u64)
             .ok_or_else(|| ForgeError::malformed("item without numeric `number`"))?;
 
+        let is_pull_request = value
+            .get("pull_request")
+            .is_some_and(|entry| !entry.is_null())
+            || (value.get("head").is_some() && value.get("base").is_some());
+
+        let (relationships, milestone) = if is_pull_request {
+            (IssueRelationships::default(), None)
+        } else {
+            let body = match value.get("body") {
+                None | Some(Value::Null) => "",
+                Some(Value::String(body)) => body.as_str(),
+                Some(_) => return Err(ForgeError::malformed("Invalid issue body")),
+            };
+
+            (
+                IssueRelationships::parse(body),
+                IssueMilestone::from_json(value).map_err(ForgeError::field)?,
+            )
+        };
+
         Ok(Self {
             number,
+            relationships,
+            milestone,
             title: Json::required_str(value, &["title"]).map_err(malformed)?,
             author: match value.get("user") {
                 None | Some(Value::Null) => None,
@@ -53,6 +78,14 @@ impl RawItemMeta {
             url: Json::required_str(value, &["html_url"]).map_err(malformed)?,
             is_open: Json::required_str(value, &["state"]).map_err(malformed)? == FORGE_STATE_OPEN,
         })
+    }
+
+    pub(crate) fn relationships(&self) -> &IssueRelationships {
+        &self.relationships
+    }
+
+    pub(crate) fn milestone(&self) -> Option<&IssueMilestone> {
+        self.milestone.as_ref()
     }
 
     pub(crate) fn number(&self) -> u64 {

@@ -178,6 +178,22 @@ impl ScanData {
         self.latest.synced_at()
     }
 
+    pub(crate) fn confirmed_deleted_references(&self) -> std::collections::BTreeSet<u64> {
+        self.issues
+            .iter()
+            .flat_map(|issue| issue.relationships().deleted_references().iter().copied())
+            .collect()
+    }
+
+    pub(crate) fn refresh_deleted_references(
+        &mut self,
+        confirmed: &std::collections::BTreeSet<u64>,
+    ) {
+        for issue in &mut self.issues {
+            issue.refresh_deleted_references(confirmed);
+        }
+    }
+
     pub(crate) fn issues(&self) -> &[IssueRecord] {
         &self.issues
     }

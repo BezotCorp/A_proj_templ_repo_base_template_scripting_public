@@ -355,3 +355,43 @@ Active conditions retain their normal notification policy.
 
 A forge integration without previous-description event data can request
 the same recovery flags explicitly.
+
+## Hierarchy orchestration
+
+The repository workflow exposes the following independent controls.
+
+| Variable                        | Purpose                                   | Default  |
+| ------------------------------- | ----------------------------------------- | -------- |
+| `AUTOMATION_ENABLED`            | Enable repository automation              | Disabled |
+| `AUTOMATION_HIERARCHY_ENABLED`  | Enable automatic hierarchy reconciliation | Disabled |
+| `AUTOMATION_MILESTONES_ENABLED` | Enable automatic GitHub milestone closure | Disabled |
+
+The workflow uses the existing GitHub App installation token.
+
+Manual hierarchy reconciliation requires an issue number. The preview
+operation does not mutate issues.
+
+## GitHub milestone reconciliation
+
+Milestone closure is independent from issue parent relationships.
+
+An open milestone is eligible when its authoritative GitHub counters
+report zero open items and at least one closed item.
+
+Empty milestones remain open.
+
+The workflow retrieves every page before mutation, verifies milestone
+identity, refreshes each candidate and validates the mutation response.
+
+GitHub counts issues and pull requests in milestone counters.
+
+Available manual operations are `milestone-preview` and
+`close-milestones`.
+
+Automatic milestone reopening is intentionally unsupported. A reopened
+issue does not silently reopen a milestone that a maintainer may have
+closed deliberately.
+
+Milestone reconciliation currently runs in the GitHub workflow.
+Gitea milestone reporting remains available through the existing
+inventory and hierarchy inspection commands.

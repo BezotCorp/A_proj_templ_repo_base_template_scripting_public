@@ -37,6 +37,46 @@ impl GithubApi {
         })
     }
 
+    pub(crate) fn transition_hierarchy_issue(
+        &self,
+        repo: &str,
+        number: u64,
+        open: bool,
+        relationships: &crate::records::IssueRelationships,
+        requirements: &std::collections::BTreeMap<u64, bool>,
+    ) -> Result<ActionOutcome, String> {
+        crate::forges::HierarchyMutation::execute(
+            &self.transport,
+            repo,
+            number,
+            open,
+            relationships,
+            requirements,
+        )
+        .map_err(|error| format!("Failed to update GitHub hierarchy issue #{number}: {error}"))
+    }
+
+    pub(crate) fn link_issue_parent(
+        &self,
+        repo: &str,
+        child: u64,
+        parent: u64,
+        child_id: &str,
+        parent_id: &str,
+    ) -> Result<ActionOutcome, String> {
+        crate::forges::github::GithubParentLink::execute(
+            &self.transport,
+            repo,
+            child,
+            parent,
+            child_id,
+            parent_id,
+        )
+        .map_err(|error| {
+            format!("Failed to link GitHub issue #{child} to parent #{parent}: {error}")
+        })
+    }
+
     pub(crate) fn merge_pull_request(
         &self,
         repo: &str,

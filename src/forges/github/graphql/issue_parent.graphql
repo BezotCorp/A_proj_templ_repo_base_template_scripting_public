@@ -1,0 +1,28 @@
+query VerifyIssueParent($child: ID!, $parent: ID!) {
+	child: node(id: $child) {
+		... on Issue {
+			id
+			number
+			body
+			repository {
+				nameWithOwner
+			}
+			parent {
+				id
+				number
+				repository {
+					nameWithOwner
+				}
+			}
+		}
+	}
+	parent: node(id: $parent) {
+		... on Issue {
+			id
+			number
+			repository {
+				nameWithOwner
+			}
+		}
+	}
+}

@@ -153,8 +153,13 @@ impl Command for ReconcileIssue<'_> {
         }
 
         let repo = args.resolve_repo()?;
-        let cache =
-            RepoScanner::new(self.context).collect_with_rebuild(event.requires_rebuild())?;
+        let hierarchy_enabled =
+            args.has_flag(crate::defaults::FLAG_ENABLE_HIERARCHY) && event.refreshes_hierarchy();
+
+        let (cache, previous) = RepoScanner::new(self.context).collect_for_issue(
+            event.requires_rebuild(),
+            hierarchy_enabled.then_some(number),
+        )?;
         let mut plan = ActionPlan::new();
 
         if cache.issue(number).is_none() {
@@ -169,7 +174,7 @@ impl Command for ReconcileIssue<'_> {
 
         if event == IssueEvent::Closed {
             IssueLifecycle::new(self.context)?.schedule_closed(&cache, number, &mut plan)?;
-        } else {
+        } else if event.refreshes_assignments() || event.refreshes_closures() {
             for item in cache.open_pull_requests() {
                 if Self::relevant(item, event, number)? {
                     self.schedule_pull_request(&repo, &cache, item, event, &mut plan)?;
@@ -180,6 +185,11 @@ impl Command for ReconcileIssue<'_> {
         let processed = ReconciliationExecutor::new(self.context).execute(&repo, &plan)?;
 
         println!("Issue #{number}: {processed} reconciliation action(s) processed.");
+
+        if hierarchy_enabled {
+            crate::automation::HierarchyOrchestrator::new(self.context)
+                .reconcile(&repo, &cache, number, event, &previous)?;
+        }
 
         Ok(())
     }

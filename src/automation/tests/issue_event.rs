@@ -132,3 +132,74 @@ fn deletion_does_not_depend_on_a_changed_label() {
 fn transfer_does_not_depend_on_a_changed_label() {
     assert!(IssueEvent::Transferred.requires_scan(Some("documentation")));
 }
+
+#[test]
+fn opened_issue_is_recognized() {
+    assert_eq!(IssueEvent::parse("opened").unwrap(), IssueEvent::Opened);
+}
+
+#[test]
+fn edited_issue_is_recognized() {
+    assert_eq!(IssueEvent::parse("edited").unwrap(), IssueEvent::Edited);
+}
+
+#[test]
+fn reopened_issue_is_recognized() {
+    assert_eq!(IssueEvent::parse("reopened").unwrap(), IssueEvent::Reopened);
+}
+
+#[test]
+fn hierarchy_events_require_collection() {
+    for event in [IssueEvent::Opened, IssueEvent::Edited, IssueEvent::Reopened] {
+        assert!(event.requires_scan(None));
+    }
+}
+
+#[test]
+fn hierarchy_events_preserve_incremental_collection() {
+    for event in [IssueEvent::Opened, IssueEvent::Edited, IssueEvent::Reopened] {
+        assert!(!event.requires_rebuild());
+    }
+}
+
+#[test]
+fn assignment_events_do_not_refresh_hierarchy() {
+    assert!(!IssueEvent::Assigned.refreshes_hierarchy());
+    assert!(!IssueEvent::Unassigned.refreshes_hierarchy());
+}
+
+#[test]
+fn removal_events_refresh_hierarchy() {
+    assert!(IssueEvent::Deleted.refreshes_hierarchy());
+    assert!(IssueEvent::Transferred.refreshes_hierarchy());
+}
+
+#[test]
+fn parent_synchronization_requires_a_declaration_event() {
+    assert!(IssueEvent::Opened.synchronizes_parent());
+    assert!(IssueEvent::Edited.synchronizes_parent());
+    assert!(!IssueEvent::Closed.synchronizes_parent());
+    assert!(!IssueEvent::Reopened.synchronizes_parent());
+}
+
+#[test]
+fn explicit_reopening_preserves_the_source_state() {
+    assert!(IssueEvent::Reopened.preserves_open_state());
+    assert!(IssueEvent::Opened.preserves_open_state());
+    assert!(!IssueEvent::Closed.preserves_open_state());
+    assert!(!IssueEvent::Edited.preserves_open_state());
+}
+
+#[test]
+fn hierarchy_edits_do_not_refresh_assignments() {
+    assert!(!IssueEvent::Edited.refreshes_assignments());
+    assert!(!IssueEvent::Opened.refreshes_assignments());
+    assert!(!IssueEvent::Reopened.refreshes_assignments());
+}
+
+#[test]
+fn hierarchy_edits_do_not_refresh_closure_directives() {
+    assert!(!IssueEvent::Edited.refreshes_closures());
+    assert!(!IssueEvent::Opened.refreshes_closures());
+    assert!(!IssueEvent::Reopened.refreshes_closures());
+}

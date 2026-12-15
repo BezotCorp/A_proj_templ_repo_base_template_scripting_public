@@ -13,11 +13,40 @@ pub(crate) struct ActionReport {
     removed_labels: usize,
     deleted_issue_actions: usize,
     already_absent_labels: usize,
+    linked_parents: usize,
+    existing_parents: usize,
+    hierarchy_closed: usize,
+    hierarchy_reopened: usize,
+    hierarchy_unchanged: usize,
 }
 
 impl ActionReport {
     pub(crate) fn record(&mut self, action: &Action, outcome: ActionOutcome) -> Result<(), String> {
         match (action, outcome) {
+            (
+                Action::TransitionHierarchyIssue { open: false, .. },
+                ActionOutcome::HierarchyIssueClosed,
+            ) => {
+                self.hierarchy_closed += 1;
+            }
+            (
+                Action::TransitionHierarchyIssue { open: true, .. },
+                ActionOutcome::HierarchyIssueReopened,
+            ) => {
+                self.hierarchy_reopened += 1;
+            }
+            (
+                Action::TransitionHierarchyIssue { .. },
+                ActionOutcome::HierarchyIssueAlreadySynchronized,
+            ) => {
+                self.hierarchy_unchanged += 1;
+            }
+            (Action::LinkIssueParent { .. }, ActionOutcome::IssueParentLinked) => {
+                self.linked_parents += 1;
+            }
+            (Action::LinkIssueParent { .. }, ActionOutcome::IssueParentAlreadyLinked) => {
+                self.existing_parents += 1;
+            }
             (Action::MergePullRequest { number, .. }, ActionOutcome::PullRequestMerged) => {
                 self.merged_pull_requests.push(*number);
             }
@@ -94,6 +123,22 @@ impl ActionReport {
         self.already_absent_labels
     }
 
+    pub(crate) fn linked_parents(&self) -> usize {
+        self.linked_parents
+    }
+
+    pub(crate) fn existing_parents(&self) -> usize {
+        self.existing_parents
+    }
+
+    pub(crate) fn hierarchy_closed(&self) -> usize {
+        self.hierarchy_closed
+    }
+
+    pub(crate) fn hierarchy_reopened(&self) -> usize {
+        self.hierarchy_reopened
+    }
+
     pub(crate) fn processed(&self) -> usize {
         self.created_pull_requests.len()
             + self.merged_pull_requests.len()
@@ -105,5 +150,10 @@ impl ActionReport {
             + self.removed_labels
             + self.deleted_issue_actions
             + self.already_absent_labels
+            + self.linked_parents
+            + self.existing_parents
+            + self.hierarchy_closed
+            + self.hierarchy_reopened
+            + self.hierarchy_unchanged
     }
 }

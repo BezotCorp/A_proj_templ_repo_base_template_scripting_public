@@ -7,6 +7,28 @@ impl ActionExecutor for GithubApi {
         let repo = repo.as_str();
 
         match action {
+            Action::TransitionHierarchyIssue {
+                number,
+                open,
+                relationships,
+                requirements,
+            } => {
+                return self.transition_hierarchy_issue(
+                    repo,
+                    *number,
+                    *open,
+                    relationships,
+                    requirements,
+                );
+            }
+            Action::LinkIssueParent {
+                child,
+                parent,
+                child_id,
+                parent_id,
+            } => {
+                return self.link_issue_parent(repo, *child, *parent, child_id, parent_id);
+            }
             Action::MergePullRequest {
                 number,
                 expected_head,

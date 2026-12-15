@@ -1,0 +1,35 @@
+query RepositoryIssueHierarchy(
+	$owner: String!
+	$name: String!
+	$after: String
+) {
+	repository(owner: $owner, name: $name) {
+		nameWithOwner
+		issues(
+			first: 100
+			after: $after
+			orderBy: { field: CREATED_AT, direction: ASC }
+		) {
+			totalCount
+			pageInfo {
+				hasNextPage
+				endCursor
+			}
+			nodes {
+				id
+				number
+				state
+				parent {
+					number
+					repository {
+						nameWithOwner
+					}
+				}
+				subIssuesSummary {
+					total
+					completed
+				}
+			}
+		}
+	}
+}

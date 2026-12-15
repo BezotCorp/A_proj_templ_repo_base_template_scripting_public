@@ -19,6 +19,22 @@ pub(crate) trait Forge {
 
     fn repository(&self, repo: &str) -> Result<RepoInfo, ForgeError>;
 
+    fn native_hierarchy(
+        &self,
+        _repo: &str,
+    ) -> Result<Option<crate::forges::NativeHierarchy>, ForgeError> {
+        Ok(None)
+    }
+
+    /// Confirm the availability of a missing local issue when supported.
+    fn issue_availability(
+        &self,
+        _repo: &str,
+        _number: u64,
+    ) -> Result<crate::forges::IssueAvailability, ForgeError> {
+        Ok(crate::forges::IssueAvailability::Unsupported)
+    }
+
     /// Issues *and* pull requests created or updated since `since` (all when `None`).
     /// The forge may return a superset: callers must treat the result as idempotent upserts.
     fn changed_items(&self, repo: &str, since: Option<&str>) -> Result<Vec<RawIssue>, ForgeError>;

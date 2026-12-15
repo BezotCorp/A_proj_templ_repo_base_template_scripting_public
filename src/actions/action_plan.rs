@@ -18,6 +18,112 @@ impl ActionPlan {
         self.actions.is_empty()
     }
 
+    pub(crate) fn transition_hierarchy_issue(
+        &mut self,
+        number: u64,
+        open: bool,
+        relationships: &crate::records::IssueRelationships,
+        requirements: &std::collections::BTreeMap<u64, bool>,
+    ) -> Result<(), String> {
+        if number == 0
+            || requirements.is_empty()
+            || requirements.contains_key(&number)
+            || requirements.contains_key(&0)
+        {
+            return Err("Invalid hierarchy transition target.".to_string());
+        }
+
+        if relationships.requires_refresh()
+            || relationships.parent().is_invalid()
+            || relationships.parent() == crate::records::IssueParent::Unspecified
+        {
+            return Err(format!("Invalid issue hierarchy for #{number}."));
+        }
+
+        if !open && requirements.values().any(|state| *state) {
+            return Err(format!("Issue #{number} still has open requirements."));
+        }
+
+        for action in &self.actions {
+            match action {
+                Action::TransitionHierarchyIssue {
+                    number: existing,
+                    open: target,
+                    relationships: previous,
+                    requirements: expected,
+                } if *existing == number => {
+                    if *target == open && previous == relationships && expected == requirements {
+                        return Ok(());
+                    }
+
+                    return Err(format!(
+                        "Conflicting hierarchy transitions for issue #{number}."
+                    ));
+                }
+                Action::ReopenIssue { number: existing } if *existing == number => {
+                    return Err(format!(
+                        "An issue lifecycle transition already targets #{number}."
+                    ));
+                }
+                _ => {}
+            }
+        }
+
+        self.actions.push(Action::TransitionHierarchyIssue {
+            number,
+            open,
+            relationships: relationships.clone(),
+            requirements: requirements.clone(),
+        });
+
+        Ok(())
+    }
+
+    pub(crate) fn link_issue_parent(
+        &mut self,
+        child: u64,
+        parent: u64,
+        child_id: &str,
+        parent_id: &str,
+    ) -> Result<(), String> {
+        if child == 0 || parent == 0 || child == parent {
+            return Err("Invalid issue parent relationship.".to_string());
+        }
+
+        if child_id.trim().is_empty() || parent_id.trim().is_empty() || child_id == parent_id {
+            return Err("Invalid native issue identifiers.".to_string());
+        }
+
+        for action in &self.actions {
+            if let Action::LinkIssueParent {
+                child: existing,
+                parent: target,
+                child_id: existing_child_id,
+                parent_id: existing_parent_id,
+            } = action
+                && *existing == child
+            {
+                if *target == parent
+                    && existing_child_id == child_id
+                    && existing_parent_id == parent_id
+                {
+                    return Ok(());
+                }
+
+                return Err(format!("Conflicting parent actions for issue #{child}."));
+            }
+        }
+
+        self.actions.push(Action::LinkIssueParent {
+            child,
+            parent,
+            child_id: child_id.to_string(),
+            parent_id: parent_id.to_string(),
+        });
+
+        Ok(())
+    }
+
     pub(crate) fn merge_pull_request(
         &mut self,
         number: u64,

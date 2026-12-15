@@ -62,9 +62,9 @@ pub(crate) const REOPEN_ON_DEV: &str = "reopen-on-dev";
 pub(crate) const RECONCILE_ISSUE: &str = "reconcile-issue";
 pub(crate) const FLAG_ISSUE_EVENT: &str = "--issue-event";
 pub(crate) const FLAG_CHANGED_LABEL: &str = "--changed-label";
-pub(crate) const RECONCILE_ISSUE_HELP: &str = "Usage: automation reconcile-issue --issue <number> --issue-event <event> [--changed-label <label>] [--repo <owner/repo>] [--worktree <path>] [--label <label>]\n\
+pub(crate) const RECONCILE_ISSUE_HELP: &str = "Usage: automation reconcile-issue --issue <number> --issue-event <event> [--enable-hierarchy] [--changed-label <label>] [--repo <owner/repo>] [--worktree <path>] [--label <label>]\n\
          \n\
-         Supported events: closed, assigned, unassigned, labeled, unlabeled.\n\
+         Supported events: opened, edited, reopened, closed, deleted, transferred, assigned, unassigned, labeled, unlabeled.\n\
          Refresh repository data and reconcile affected issue and pull request state.";
 
 pub(crate) const RECONCILE_PULL_REQUEST: &str = "reconcile-pr";
@@ -214,3 +214,20 @@ pub(crate) const UNAVAILABLE_ISSUE_REASON: &str =
 
 pub(crate) const UNAVAILABLE_CLOSURE_MESSAGE: &str =
     "Some closure references could not be verified against the current repository scan.";
+
+pub(crate) const HIERARCHY: &str = "hierarchy";
+pub(crate) const FLAG_STRICT_HIERARCHY: &str = "--strict-hierarchy";
+pub(crate) const HIERARCHY_HELP: &str = "Usage: automation hierarchy [--repo <owner/repo>] [--native] [--strict-hierarchy]\n\
+Inspect collected issue relationships, parent progress and milestone consistency.";
+
+pub(crate) const FLAG_NATIVE_HIERARCHY: &str = "--native";
+
+pub(crate) const SYNC_ISSUE_PARENT: &str = "sync-issue-parent";
+pub(crate) const SYNC_ISSUE_PARENT_HELP: &str = "Usage: automation sync-issue-parent --issue <number> [--repo <owner/repo>]\n\
+Create a validated missing native parent relationship without replacing an existing parent.";
+
+pub(crate) const RECONCILE_HIERARCHY: &str = "reconcile-hierarchy";
+pub(crate) const FLAG_ENABLE_HIERARCHY: &str = "--enable-hierarchy";
+pub(crate) const FLAG_HIERARCHY_PREVIEW: &str = "--preview";
+pub(crate) const RECONCILE_HIERARCHY_HELP: &str = "Usage: automation reconcile-hierarchy --issue <number> [--repo <owner/repo>] [--label <label>] [--preview]\n\
+Reconcile affected parent issues and functional dependencies.";

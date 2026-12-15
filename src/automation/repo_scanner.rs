@@ -6,7 +6,7 @@ use crate::defaults::{AUTOMATION_BRANCH, REPO_SCANNER_HELP};
 use crate::forges::ForgeConfig;
 use crate::format::Timestamp;
 use crate::identity::{IdentityResolver, IdentityStore, ResolutionMode};
-use crate::scan::{Collector, Consolidator, ScanData};
+use crate::scan::{Collector, Consolidator, RelationshipInventory, ScanData};
 use crate::storage::{GitStore, PublishOutcome};
 
 pub(crate) struct RepoScanner<'a> {
@@ -25,6 +25,15 @@ impl RepoScanner<'_> {
     }
 
     pub(crate) fn collect_with_rebuild(&self, force_rebuild: bool) -> Result<ScanData, String> {
+        self.collect_for_issue(force_rebuild, None)
+            .map(|(data, _)| data)
+    }
+
+    pub(crate) fn collect_for_issue(
+        &self,
+        force_rebuild: bool,
+        changed: Option<u64>,
+    ) -> Result<(ScanData, std::collections::BTreeSet<u64>), String> {
         let args = self.context.args();
         let repo = args.resolve_repo()?;
         let mode = ResolutionMode::from_strict_flag(args.has_flag(FLAG_STRICT_IDENTITIES));
@@ -65,7 +74,49 @@ impl RepoScanner<'_> {
                 }
                 Err(error) => return Err(error),
             };
-            let incremental = !rebuild && existing.is_some();
+            let mut previous = std::collections::BTreeSet::new();
+
+            if let (Some(data), Some(number)) = (existing.as_ref(), changed) {
+                for issue in data.issues() {
+                    let owner = issue.metadata().number();
+                    let relationships = issue.relationships();
+
+                    if owner == number {
+                        if let Some(parent) = relationships.active_parent() {
+                            previous.insert(parent);
+                        }
+
+                        if relationships.active_tasks().next().is_some() {
+                            previous.insert(owner);
+                        }
+                    }
+
+                    if relationships.active_parent() == Some(number) {
+                        previous.insert(number);
+                    }
+
+                    if relationships.active_tasks().any(|target| target == number) {
+                        previous.insert(owner);
+                    }
+                }
+            }
+
+            let known_deletions = existing
+                .as_ref()
+                .map(ScanData::confirmed_deleted_references)
+                .unwrap_or_default();
+
+            let missing_relationships = existing.as_ref().is_some_and(|data| {
+                data.issues()
+                    .iter()
+                    .any(|issue| issue.relationships().requires_refresh())
+            });
+
+            if missing_relationships && !rebuild {
+                println!("Refreshing repository inventory to collect issue relationships.");
+            }
+
+            let incremental = !rebuild && !missing_relationships && existing.is_some();
 
             let raw = Collector::new(forge.as_ref(), &repo).collect(
                 existing.as_ref().filter(|_| incremental),
@@ -77,6 +128,28 @@ impl RepoScanner<'_> {
 
             let (mut data, report) = Consolidator::new(&users, &started_at)
                 .consolidate(if incremental { existing } else { None }, &raw)?;
+            let inventory =
+                RelationshipInventory::collect(data.issues(), &known_deletions, |number| {
+                    forge.issue_availability(&repo, number).map_err(|error| {
+                        format!("Failed to verify missing hierarchy reference #{number}: {error}")
+                    })
+                })?;
+
+            data.refresh_deleted_references(inventory.confirmed());
+
+            if !inventory.confirmed().is_empty()
+                || !inventory.unavailable().is_empty()
+                || !inventory.recovered().is_empty()
+            {
+                println!(
+                    "Hierarchy: {} confirmed deletion(s), {} unavailable reference(s), {} accessible issue(s) missing from the inventory, {} targeted check(s).",
+                    inventory.confirmed().len(),
+                    inventory.unavailable().len(),
+                    inventory.recovered().len(),
+                    inventory.checks(),
+                );
+            }
+
             let data = match (incremental, ScanData::from_snapshot(&snapshot)) {
                 // A rebuild that finds the same data keeps the previous sync time.
                 (false, Ok(Some(existing))) => {
@@ -107,11 +180,11 @@ impl RepoScanner<'_> {
                         report.commits_dropped(),
                         outcome.short_revision().unwrap_or_default(),
                     );
-                    return Ok(data);
+                    return Ok((data, previous));
                 }
                 PublishOutcome::Unchanged => {
                     println!("Scan complete: no change, nothing published to {AUTOMATION_BRANCH}.");
-                    return Ok(data);
+                    return Ok((data, previous));
                 }
                 PublishOutcome::Conflict => {
                     eprintln!(

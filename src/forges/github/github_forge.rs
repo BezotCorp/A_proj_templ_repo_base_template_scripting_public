@@ -93,6 +93,54 @@ impl Forge for GithubForge {
         RepoInfo::from_json(&self.transport.get(&format!("repos/{}", repo.as_str()))?)
     }
 
+    fn native_hierarchy(
+        &self,
+        repo: &str,
+    ) -> Result<Option<crate::forges::NativeHierarchy>, ForgeError> {
+        crate::forges::github::GithubHierarchy::collect(&self.transport, repo).map(Some)
+    }
+
+    fn issue_availability(
+        &self,
+        repo: &str,
+        number: u64,
+    ) -> Result<crate::forges::IssueAvailability, ForgeError> {
+        use crate::forges::IssueAvailability;
+
+        if number == 0 {
+            return Err(ForgeError::malformed("Invalid issue number"));
+        }
+
+        let repo = RepoPath::parse(repo)?;
+        let path = format!("repos/{}/issues/{number}", repo.as_str());
+
+        let issue = match self.transport.get(&path) {
+            Ok(issue) => issue,
+            Err(error) if error.is_gone() => {
+                return Ok(IssueAvailability::Deleted);
+            }
+            Err(error) if error.is_not_found() => {
+                return Ok(IssueAvailability::Unavailable);
+            }
+            Err(error) => return Err(error),
+        };
+
+        if issue.get("number").and_then(Value::as_u64) != Some(number) {
+            return Err(ForgeError::malformed(
+                "Unexpected issue number during availability verification",
+            ));
+        }
+
+        if issue
+            .get("pull_request")
+            .is_some_and(|value| !value.is_null())
+        {
+            return Ok(IssueAvailability::Unavailable);
+        }
+
+        Ok(IssueAvailability::Present)
+    }
+
     fn changed_items(&self, repo: &str, since: Option<&str>) -> Result<Vec<RawIssue>, ForgeError> {
         // The issues endpoint also lists pull requests (flagged by `pull_request`).
         // Ascending `updated` order makes concurrent edits land on later pages.

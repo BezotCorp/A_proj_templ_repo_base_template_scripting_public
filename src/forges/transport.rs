@@ -150,6 +150,12 @@ impl Transport {
             .map(|_| ())
     }
 
+    pub(crate) fn patch_json(&self, path: &str, body: &Value) -> Result<Value, ForgeError> {
+        self.mutate(Method::PATCH, path, Some(body), false)?
+            .json::<Value>()
+            .map_err(ForgeError::InvalidJson)
+    }
+
     pub(crate) fn delete(&self, path: &str) -> Result<(), ForgeError> {
         self.mutate(Method::DELETE, path, None, false).map(|_| ())
     }

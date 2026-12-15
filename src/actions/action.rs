@@ -1,6 +1,18 @@
 /// A repository mutation requested by an automation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Action {
+    TransitionHierarchyIssue {
+        number: u64,
+        open: bool,
+        relationships: crate::records::IssueRelationships,
+        requirements: std::collections::BTreeMap<u64, bool>,
+    },
+    LinkIssueParent {
+        child: u64,
+        parent: u64,
+        child_id: String,
+        parent_id: String,
+    },
     MergePullRequest {
         number: u64,
         expected_head: String,

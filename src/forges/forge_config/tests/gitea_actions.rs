@@ -921,3 +921,36 @@ fn gitea_forbidden_removal_is_not_retried() -> Result<(), String> {
 
     server.finish()
 }
+
+#[test]
+fn gitea_hierarchy_does_not_infer_deletion_from_missing_inventory() -> Result<(), String> {
+    let server = HttpServer::start(ForgeKind::Gitea, vec![])?;
+
+    let configuration = config(ForgeKind::Gitea, server.address())?;
+    let forge = configuration.connect().map_err(|error| error.to_string())?;
+
+    let availability = forge
+        .issue_availability(REPO, 42)
+        .map_err(|error| error.to_string())?;
+
+    assert_eq!(availability, crate::forges::IssueAvailability::Unsupported,);
+
+    server.finish()
+}
+
+#[test]
+fn gitea_does_not_conflate_dependencies_with_parent_relationships() -> Result<(), String> {
+    let server = HttpServer::start(ForgeKind::Gitea, vec![])?;
+
+    let configuration = config(ForgeKind::Gitea, server.address())?;
+    let forge = configuration.connect().map_err(|error| error.to_string())?;
+
+    assert!(
+        forge
+            .native_hierarchy(REPO)
+            .map_err(|error| error.to_string())?
+            .is_none()
+    );
+
+    server.finish()
+}

@@ -1,5 +1,7 @@
 mod gitea_actions;
 mod github_actions;
+mod github_hierarchy;
+mod hierarchy_mutation;
 mod http_exchange;
 mod http_server;
 

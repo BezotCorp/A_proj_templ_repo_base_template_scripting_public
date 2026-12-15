@@ -236,3 +236,48 @@ Processed actions include handled outcomes. Reopened issue and removed
 label counters exclude skipped lifecycle actions and already absent labels.
 
 Successful issue mutations require no additional verification request.
+
+## Native issue parent actions
+
+`LinkIssueParent` requests creation of one local parent relationship.
+
+The action carries the expected child number, parent number and both native
+node identifiers.
+
+The planner rejects invalid identifiers, self-links and conflicting requests
+for the same child. Identical requests are deduplicated.
+
+| Outcome                    | Meaning                                          |
+| -------------------------- | ------------------------------------------------ |
+| `IssueParentLinked`        | Creation was followed by successful verification |
+| `IssueParentAlreadyLinked` | The requested relationship already existed       |
+
+Both outcomes are counted separately in the action report.
+
+GitHub uses targeted GraphQL reads around the mutation. Parent replacement
+is disabled.
+
+An unsupported provider rejects a directly submitted native parent action.
+
+## Hierarchy state transitions
+
+`TransitionHierarchyIssue` carries the expected hierarchy declaration,
+target state and direct requirement states.
+
+The executor validates current issue information before applying an ordered
+state transition.
+
+| Outcome                             | Meaning                                    |
+| ----------------------------------- | ------------------------------------------ |
+| `HierarchyIssueClosed`              | The forge confirmed closure                |
+| `HierarchyIssueReopened`            | The forge confirmed reopening              |
+| `HierarchyIssueAlreadySynchronized` | The target already had the requested state |
+
+A transition cannot close an issue with open expected requirements.
+
+Hierarchy transitions preserve the original issue description and labels.
+Development label cleanup is scheduled separately through the existing
+label action.
+
+A stale or unavailable requirement prevents execution of dependent actions.
+The next reconciliation must derive a new plan from refreshed data.

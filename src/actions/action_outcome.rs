@@ -2,6 +2,11 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ActionOutcome {
     Completed,
+    HierarchyIssueClosed,
+    HierarchyIssueReopened,
+    HierarchyIssueAlreadySynchronized,
+    IssueParentLinked,
+    IssueParentAlreadyLinked,
     IssueDeleted { number: u64 },
     IssueLabelAlreadyAbsent,
     PullRequestMerged,

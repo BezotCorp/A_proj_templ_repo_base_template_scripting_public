@@ -5,8 +5,11 @@ use crate::cli::CommandArgs;
 use crate::constants::{FLAG_HELP, FLAG_HELP_SHORT};
 use crate::defaults::CREATE_PULL_REQUEST;
 use crate::defaults::DONE_IN_DEV_STATUS;
+use crate::defaults::HIERARCHY;
+use crate::defaults::RECONCILE_HIERARCHY;
 use crate::defaults::RECONCILE_ISSUE;
 use crate::defaults::RECONCILE_PULL_REQUEST;
+use crate::defaults::SYNC_ISSUE_PARENT;
 use crate::defaults::{
     AUTO_ADD_CLOSES, AUTOMATION_BRANCH, CLOSURE_NEUTRALIZER, CLOSURE_NEUTRALIZER_REEVALUATE,
     CLOSURE_NEUTRALIZER_SKIP_CHECK, DIRECTIVE_CONFLICT_GUARD, GENERATE_PR_DESCRIPTION,
@@ -70,9 +73,11 @@ impl AutomationCli {
         use crate::automation::CreatePullRequest;
         use crate::automation::DirectiveConflictGuard;
         use crate::automation::DoneInDevStatus;
+        use crate::automation::HierarchyReport;
         use crate::automation::IdentityLink;
         use crate::automation::IssueReopenOnDev;
         use crate::automation::MergeSyncPullRequest;
+        use crate::automation::ReconcileHierarchy;
         use crate::automation::ReconcileIssue;
         use crate::automation::ReconcilePullRequest;
         use crate::automation::RefreshPrValidation;
@@ -80,6 +85,7 @@ impl AutomationCli {
         use crate::automation::ResolveWorkflowRunPr;
         use crate::automation::Sync;
         use crate::automation::SyncBranch;
+        use crate::automation::SyncIssueParent;
         use crate::automation::SyncPullRequest;
         use crate::automation::ValidateMainPrSource;
 
@@ -96,6 +102,9 @@ impl AutomationCli {
             REFRESH_PR_VALIDATION => Some(Box::new(RefreshPrValidation::new(context))),
             RESOLVE_WORKFLOW_RUN_PR => Some(Box::new(ResolveWorkflowRunPr::new(context))),
             CREATE_PULL_REQUEST => Some(Box::new(CreatePullRequest::new(context))),
+            HIERARCHY => Some(Box::new(HierarchyReport::new(context))),
+            RECONCILE_HIERARCHY => Some(Box::new(ReconcileHierarchy::new(context))),
+            SYNC_ISSUE_PARENT => Some(Box::new(SyncIssueParent::new(context))),
             RECONCILE_ISSUE => Some(Box::new(ReconcileIssue::new(context))),
             RECONCILE_PULL_REQUEST => Some(Box::new(ReconcilePullRequest::new(context))),
             SCAN => Some(Box::new(RepoScanner::new(context))),
@@ -114,6 +123,9 @@ impl AutomationCli {
         println!("Usage: automation <subcommand> [options]");
         println!();
         println!("Available subcommands:");
+        println!("  {HIERARCHY}    Inspect issue hierarchy and milestone progress");
+        println!("  {RECONCILE_HIERARCHY}    Reconcile parent and dependency states");
+        println!("  {SYNC_ISSUE_PARENT}    Create a missing native issue parent link");
         println!("  {RECONCILE_ISSUE}    Reconcile an issue event and affected pull requests");
         println!("  {RECONCILE_PULL_REQUEST}    Reconcile a pull request and its issues");
         println!("  {SYNC}    Synchronize branches through a managed pull request");

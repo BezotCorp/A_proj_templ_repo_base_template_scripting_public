@@ -1,0 +1,7 @@
+mutation AddIssueParent($child: ID!, $parent: ID!) {
+	addSubIssue(
+		input: { issueId: $parent, subIssueId: $child, replaceParent: false }
+	) {
+		__typename
+	}
+}

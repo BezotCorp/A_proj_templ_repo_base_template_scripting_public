@@ -22,6 +22,14 @@ impl<'a> ReconciliationExecutor<'a> {
             Ok(report) => {
                 let processed = report.processed();
 
+                if report.hierarchy_closed() > 0 || report.hierarchy_reopened() > 0 {
+                    println!(
+                        "Hierarchy: {} issue(s) closed, {} issue(s) reopened.",
+                        report.hierarchy_closed(),
+                        report.hierarchy_reopened(),
+                    );
+                }
+
                 let deleted = report.deleted_issue_actions();
 
                 if deleted > 0 {

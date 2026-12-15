@@ -78,6 +78,10 @@ impl GithubForge {
 }
 
 impl Forge for GithubForge {
+    fn completed_milestones(&self, repo: &str) -> Result<Vec<(u64, u64)>, ForgeError> {
+        crate::forges::MilestoneClosure::candidates(&self.transport, repo, true)
+    }
+
     fn provider(&self) -> ProviderKey {
         ProviderKey::github(self.access.instance().clone())
     }

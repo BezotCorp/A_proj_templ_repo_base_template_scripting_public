@@ -110,7 +110,22 @@ impl<'a> Collector<'a> {
                     CollectedCommits::Reuse
                 } else {
                     let listing = self.pull_commits(number)?;
-                    let commits = fallback.complete(&raw, listing)?;
+                    let previous_pull = previous.and_then(|data| data.pull_request(number));
+
+                    let recover_merged = raw.is_merged()
+                        && previous_pull.is_some_and(|stored| {
+                            !stored.is_merged()
+                                && !stored.base_sha().is_empty()
+                                && !stored.head_sha().is_empty()
+                                && stored.base_sha() == raw.base_sha()
+                                && stored.head_sha() == raw.head_sha()
+                        });
+
+                    let commits = if recover_merged && !listing.is_complete() {
+                        fallback.recover_merged(&raw, listing)?
+                    } else {
+                        fallback.complete(&raw, listing)?
+                    };
                     CollectedCommits::Fetched(commits)
                 };
                 Ok(CollectedPull::new(raw, commits))

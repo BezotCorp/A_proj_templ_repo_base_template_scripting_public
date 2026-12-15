@@ -39,6 +39,8 @@ on:
           - hierarchy-preview
           - reconcile-hierarchy
           - milestone-preview
+          - hierarchy-recovery-preview
+          - resume-hierarchy
           - close-milestones
           - sync
 
@@ -176,6 +178,7 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.ref }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           CHANGED_LABEL: ${{ github.event.label.name }}
+          AUTOMATION_HIERARCHY_POLICY: ${{ vars.AUTOMATION_HIERARCHY_POLICY }}
           HIERARCHY_ENABLED: ${{ vars.AUTOMATION_HIERARCHY_ENABLED }}
           EVENT_SENDER_ID: ${{ github.event.sender.id }}
           MANUAL_ISSUE: ${{ inputs.issue }}
@@ -213,6 +216,12 @@ jobs:
             label=(--label "$DEVELOPMENT_LABEL")
           fi
 
+          hierarchy=()
+
+          if [[ "$HIERARCHY_ENABLED" == "true" ]]; then
+            hierarchy=(--enable-hierarchy)
+          fi
+
           case "$EVENT_NAME" in
             pull_request_target)
               if [[ "$EVENT_ACTION" == "closed" && "$PR_BASE" == "main" ]]; then
@@ -229,7 +238,7 @@ jobs:
                   --pr "$PR_NUMBER" \
                   --worktree "$GITHUB_WORKSPACE" \
                   "${label[@]}" \
-                  "${recovery[@]}"
+                  "${recovery[@]}" "${hierarchy[@]}"
               fi
               ;;
 
@@ -280,7 +289,7 @@ jobs:
                     --worktree "$GITHUB_WORKSPACE" \
                     --recover-directives \
                     --recover-closures \
-                    "${label[@]}"
+                    "${label[@]}" "${hierarchy[@]}"
                   ;;
 
                 hierarchy-preview|reconcile-hierarchy)
@@ -298,6 +307,19 @@ jobs:
                   "$binary" automation reconcile-hierarchy \
                     "${common[@]}" \
                     --issue "$MANUAL_ISSUE" \
+                    "${label[@]}" \
+                    "${preview[@]}"
+                  ;;
+
+                hierarchy-recovery-preview|resume-hierarchy)
+                  preview=()
+
+                  if [[ "$MANUAL_OPERATION" == "hierarchy-recovery-preview" ]]; then
+                    preview=(--preview)
+                  fi
+
+                  "$binary" automation resume-hierarchy \
+                    "${common[@]}" \
                     "${label[@]}" \
                     "${preview[@]}"
                   ;;
@@ -341,7 +363,21 @@ jobs:
             (
               vars.AUTOMATION_MILESTONES_ENABLED == 'true' &&
               (
-                github.event_name == 'issues' ||
+                (
+                  github.event_name == 'issues' &&
+                  (
+                    github.event.action == 'closed' ||
+                    github.event.action == 'deleted' ||
+                    github.event.action == 'transferred' ||
+                    (
+                      vars.AUTOMATION_HIERARCHY_ENABLED == 'true' &&
+                      (
+                        github.event.action == 'edited' ||
+                        github.event.action == 'unlabeled'
+                      )
+                    )
+                  )
+                ) ||
                 (
                   github.event_name == 'pull_request_target' &&
                   github.event.action == 'closed'
@@ -350,93 +386,22 @@ jobs:
             )
           )
         env:
+          APP_GH_TOKEN: ${{ steps.app-token.outputs.token }}
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          AUTOMATION_GITHUB_BOT_ID: ${{ vars.AUTOMATION_GITHUB_BOT_ID }}
           MANUAL_OPERATION: ${{ inputs.operation }}
         shell: bash
         run: |
           set -euo pipefail
 
-          endpoint="repos/$GITHUB_REPOSITORY/milestones"
+          binary="$GITHUB_WORKSPACE/target/debug/repo_base_template_scripting_public"
 
-          inventory="$(
-            gh api --paginate --slurp "$endpoint?state=open&per_page=100"
-          )"
+          preview=()
 
-          jq -e '
-            type == "array" and
-            all(.[];
-              type == "array" and
-              all(.[];
-                (.number | type) == "number" and
-                (.id | type) == "number" and
-                (.open_issues | type) == "number" and
-                (.closed_issues | type) == "number" and
-                .number > 0 and
-                .id > 0 and
-                .open_issues >= 0 and
-                .closed_issues >= 0 and
-                .state == "open"
-              )
-            )
-          ' <<< "$inventory" > /dev/null
-
-          candidates="$(
-            jq -r '
-              flatten(1)
-              | unique_by(.id)
-              | .[]
-              | select(.open_issues == 0 and .closed_issues > 0)
-              | [.number, .id]
-              | @tsv
-            ' <<< "$inventory"
-          )"
-
-          if [[ -z "$candidates" ]]; then
-            echo "No completed open milestones."
-            exit 0
+          if [[ "$MANUAL_OPERATION" == "milestone-preview" ]]; then
+            preview=(--preview)
           fi
 
-          while IFS=$'\t' read -r number identity; do
-            [[ "$number" =~ ^[1-9][0-9]*$ ]]
-            [[ "$identity" =~ ^[1-9][0-9]*$ ]]
-
-            current="$(gh api "$endpoint/$number")"
-
-            jq -e \
-              --argjson number "$number" \
-              --argjson identity "$identity" \
-              '.number == $number and .id == $identity' \
-              <<< "$current" > /dev/null
-
-            if ! jq -e '
-              .state == "open" and
-              .open_issues == 0 and
-              (.closed_issues | type) == "number" and
-              .closed_issues > 0
-            ' <<< "$current" > /dev/null; then
-              echo "Milestone #$number is no longer eligible."
-              continue
-            fi
-
-            if [[ "$MANUAL_OPERATION" == "milestone-preview" ]]; then
-              echo "Would close milestone #$number."
-              continue
-            fi
-
-            result="$(
-              gh api \
-                --method PATCH \
-                "$endpoint/$number" \
-                -f state=closed
-            )"
-
-            jq -e \
-              --argjson number "$number" \
-              --argjson identity "$identity" \
-              '.number == $number and
-               .id == $identity and
-               .state == "closed"' \
-              <<< "$result" > /dev/null
-
-            echo "Closed milestone #$number."
-          done <<< "$candidates"
+          "$binary" automation reconcile-milestones \
+            --repo "$GITHUB_REPOSITORY" \
+            "${preview[@]}"

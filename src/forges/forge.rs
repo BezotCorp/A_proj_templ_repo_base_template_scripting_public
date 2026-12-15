@@ -19,6 +19,12 @@ pub(crate) trait Forge {
 
     fn repository(&self, repo: &str) -> Result<RepoInfo, ForgeError>;
 
+    fn completed_milestones(&self, _repo: &str) -> Result<Vec<(u64, u64)>, ForgeError> {
+        Err(ForgeError::malformed(
+            "Milestone closure is unavailable for this provider",
+        ))
+    }
+
     fn native_hierarchy(
         &self,
         _repo: &str,

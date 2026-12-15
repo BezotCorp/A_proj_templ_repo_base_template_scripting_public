@@ -626,3 +626,53 @@ fn failed_label_assignment_prevents_merge() -> Result<(), String> {
 
     Ok(())
 }
+
+#[test]
+fn comment_only_plan_preserves_repository_inventory() {
+    let mut plan = crate::actions::ActionPlan::new();
+
+    plan.upsert_issue_comment(1, "<!-- managed -->", "<!-- managed -->\nProgress");
+
+    assert!(!plan.changes_inventory());
+}
+
+#[test]
+fn existing_comment_update_preserves_repository_inventory() {
+    let mut plan = crate::actions::ActionPlan::new();
+
+    plan.update_existing_issue_comment(1, "<!-- managed -->", "<!-- managed -->\nProgress");
+
+    assert!(!plan.changes_inventory());
+}
+
+#[test]
+fn issue_reopening_requires_inventory_refresh() {
+    let mut plan = crate::actions::ActionPlan::new();
+
+    plan.reopen_issue(42);
+
+    assert!(plan.changes_inventory());
+}
+
+#[test]
+fn reopening_targets_are_deduplicated() {
+    let mut plan = crate::actions::ActionPlan::new();
+
+    plan.reopen_issue(42);
+    plan.reopen_issue(42);
+    plan.reopen_issue(43);
+
+    assert_eq!(
+        plan.reopening_issues(),
+        std::collections::BTreeSet::from([42, 43]),
+    );
+}
+
+#[test]
+fn comments_do_not_create_reopening_targets() {
+    let mut plan = crate::actions::ActionPlan::new();
+
+    plan.upsert_issue_comment(1, "<!-- managed -->", "<!-- managed -->\nProgress");
+
+    assert!(plan.reopening_issues().is_empty());
+}

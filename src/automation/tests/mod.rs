@@ -15,6 +15,7 @@ mod issue_transition;
 mod milestone_progress;
 mod native_relationships;
 mod parent_link_planner;
+mod pending_hierarchy;
 mod pull_request_body_budget;
 mod reconciliation_mode;
 mod sync_branches;

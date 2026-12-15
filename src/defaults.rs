@@ -231,3 +231,11 @@ pub(crate) const FLAG_ENABLE_HIERARCHY: &str = "--enable-hierarchy";
 pub(crate) const FLAG_HIERARCHY_PREVIEW: &str = "--preview";
 pub(crate) const RECONCILE_HIERARCHY_HELP: &str = "Usage: automation reconcile-hierarchy --issue <number> [--repo <owner/repo>] [--label <label>] [--preview]\n\
 Reconcile affected parent issues and functional dependencies.";
+
+pub(crate) const RECONCILE_MILESTONES: &str = "reconcile-milestones";
+pub(crate) const RECONCILE_MILESTONES_HELP: &str = "Usage: automation reconcile-milestones [--repo <owner/repo>] [--preview]\n\
+     Verify completed milestones and close eligible non-empty milestones.";
+
+pub(crate) const RESUME_HIERARCHY: &str = "resume-hierarchy";
+pub(crate) const RESUME_HIERARCHY_HELP: &str = "Usage: automation resume-hierarchy [--repo <owner/repo>] [--preview]\n\
+     Resume pending hierarchy reconciliation after an interrupted execution.";

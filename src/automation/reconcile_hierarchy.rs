@@ -68,6 +68,12 @@ impl Command for ReconcileHierarchy<'_> {
             return Ok(());
         }
 
+        crate::automation::HierarchyPolicy::authorize(
+            &repo,
+            data.issues(),
+            &std::collections::BTreeSet::from([number]),
+        )?;
+
         let label = args.resolve_development_label()?;
         let mut plan = ActionPlan::new();
 

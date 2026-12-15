@@ -508,3 +508,128 @@ fn deleted_former_parents_receive_no_comments() {
 
     assert!(actions.is_empty());
 }
+
+#[test]
+fn missing_hierarchy_authorization_is_rejected() {
+    let issues = [issue(1, "base", &[], true), issue(2, "#1", &[], false)];
+
+    let sources = std::collections::BTreeSet::from([2]);
+
+    assert!(
+        crate::automation::HierarchyPolicy::validate("owner/project", &issues, &sources, "",)
+            .is_err()
+    );
+}
+
+#[test]
+fn trusted_policy_is_bound_to_the_repository() {
+    let issues = [issue(1, "base", &[], true)];
+    let sources = std::collections::BTreeSet::from([1]);
+
+    assert!(
+        crate::automation::HierarchyPolicy::validate(
+            "owner/project",
+            &issues,
+            &sources,
+            "trusted:another/project",
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn explicitly_trusted_repository_is_accepted() {
+    let issues = [issue(1, "base", &[], true)];
+    let sources = std::collections::BTreeSet::from([1]);
+
+    assert!(
+        crate::automation::HierarchyPolicy::validate(
+            "owner/project",
+            &issues,
+            &sources,
+            "trusted:owner/project",
+        )
+        .is_ok()
+    );
+}
+
+#[test]
+fn approved_relationship_component_is_accepted() {
+    let issues = [issue(1, "base", &[], true), issue(2, "#1", &[], false)];
+
+    let sources = std::collections::BTreeSet::from([2]);
+
+    let policy = r#"{"owner/project":{1:(None,[]),2:(Some(1),[])}}"#;
+
+    assert!(
+        crate::automation::HierarchyPolicy::validate("owner/project", &issues, &sources, policy,)
+            .is_ok()
+    );
+}
+
+#[test]
+fn unapproved_parent_change_is_rejected() {
+    let issues = [
+        issue(1, "base", &[], true),
+        issue(2, "#3", &[], false),
+        issue(3, "base", &[], true),
+    ];
+
+    let sources = std::collections::BTreeSet::from([2]);
+    let policy = r#"{"owner/project":{1:(None,[]),2:(Some(1),[]),3:(None,[])}}"#;
+
+    assert!(
+        crate::automation::HierarchyPolicy::validate("owner/project", &issues, &sources, policy,)
+            .is_err()
+    );
+}
+
+#[test]
+fn unapproved_task_change_is_rejected() {
+    let issues = [issue(1, "base", &[2], true), issue(2, "none", &[], false)];
+
+    let sources = std::collections::BTreeSet::from([1]);
+    let policy = r#"{"owner/project":{1:(None,[]),2:(None,[])}}"#;
+
+    assert!(
+        crate::automation::HierarchyPolicy::validate("owner/project", &issues, &sources, policy,)
+            .is_err()
+    );
+}
+
+#[test]
+fn simultaneous_explicit_reopenings_are_preserved() {
+    let issues = [
+        issue(1, "base", &[], true),
+        issue(2, "#1", &[], false),
+        issue(3, "base", &[], true),
+        issue(4, "#3", &[], false),
+    ];
+
+    let graph = IssueHierarchy::build(&issues).unwrap();
+    let sources = std::collections::BTreeSet::from([1, 3]);
+
+    let cascade = CascadePlan::build_preserving(&graph, &sources, &sources).unwrap();
+
+    assert_eq!(cascade.transitions(), 0);
+}
+
+#[test]
+fn reopening_multiple_children_reopens_the_shared_parent_once() {
+    let issues = [
+        issue(1, "base", &[], false),
+        issue(2, "#1", &[], true),
+        issue(3, "#1", &[], true),
+    ];
+
+    let graph = IssueHierarchy::build(&issues).unwrap();
+    let sources = std::collections::BTreeSet::from([2, 3]);
+
+    let cascade = CascadePlan::build_preserving(&graph, &sources, &sources).unwrap();
+
+    assert_eq!(cascade.transitions(), 1);
+    assert_eq!(
+        cascade.decisions()[0].transition(),
+        CascadeTransition::Reopen
+    );
+}

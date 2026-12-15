@@ -17,6 +17,7 @@ use crate::defaults::{
     RESOLVE_PR_BODY_CONTEXT, RESOLVE_WORKFLOW_RUN_PR, SCAN,
 };
 use crate::defaults::{MERGE_SYNC_PULL_REQUEST, SYNC};
+use crate::defaults::{RECONCILE_MILESTONES, RESUME_HIERARCHY};
 use crate::defaults::{SYNC_BRANCH, SYNC_PULL_REQUEST, VALIDATE_MAIN_PR_SOURCE};
 
 // ---------------------------------------------------------------------------
@@ -88,6 +89,7 @@ impl AutomationCli {
         use crate::automation::SyncIssueParent;
         use crate::automation::SyncPullRequest;
         use crate::automation::ValidateMainPrSource;
+        use crate::automation::{ReconcileMilestones, ResumeHierarchy};
 
         match name {
             CLOSURE_NEUTRALIZER
@@ -105,6 +107,8 @@ impl AutomationCli {
             HIERARCHY => Some(Box::new(HierarchyReport::new(context))),
             RECONCILE_HIERARCHY => Some(Box::new(ReconcileHierarchy::new(context))),
             SYNC_ISSUE_PARENT => Some(Box::new(SyncIssueParent::new(context))),
+            RECONCILE_MILESTONES => Some(Box::new(ReconcileMilestones::new(context))),
+            RESUME_HIERARCHY => Some(Box::new(ResumeHierarchy::new(context))),
             RECONCILE_ISSUE => Some(Box::new(ReconcileIssue::new(context))),
             RECONCILE_PULL_REQUEST => Some(Box::new(ReconcilePullRequest::new(context))),
             SCAN => Some(Box::new(RepoScanner::new(context))),
@@ -126,6 +130,8 @@ impl AutomationCli {
         println!("  {HIERARCHY}    Inspect issue hierarchy and milestone progress");
         println!("  {RECONCILE_HIERARCHY}    Reconcile parent and dependency states");
         println!("  {SYNC_ISSUE_PARENT}    Create a missing native issue parent link");
+        println!("  {RECONCILE_MILESTONES}    Reconcile completed milestones");
+        println!("  {RESUME_HIERARCHY}    Resume pending hierarchy reconciliation");
         println!("  {RECONCILE_ISSUE}    Reconcile an issue event and affected pull requests");
         println!("  {RECONCILE_PULL_REQUEST}    Reconcile a pull request and its issues");
         println!("  {SYNC}    Synchronize branches through a managed pull request");

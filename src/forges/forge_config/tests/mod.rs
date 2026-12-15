@@ -4,6 +4,7 @@ mod github_hierarchy;
 mod hierarchy_mutation;
 mod http_exchange;
 mod http_server;
+mod milestone_closure;
 
 use crate::forges::{ForgeConfig, ForgeKind};
 use crate::format::BaseUrl;

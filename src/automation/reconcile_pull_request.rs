@@ -180,6 +180,16 @@ impl Command for ReconcilePullRequest<'_> {
 
         let plan = self.plan(&automation, mode, &report)?;
 
+        let hierarchy_enabled = args.has_flag(crate::defaults::FLAG_ENABLE_HIERARCHY);
+
+        let pending = if hierarchy_enabled && !report.has_unresolved() {
+            Some(scanner.register_reopenings(&plan.reopening_issues())?)
+        } else {
+            None
+        };
+
+        let mut refreshed = None;
+
         if !plan.is_empty() {
             if !self.verify_current(&repo, item)? {
                 return Ok(());
@@ -187,11 +197,25 @@ impl Command for ReconcilePullRequest<'_> {
 
             let executor = crate::automation::ReconciliationExecutor::new(self.context);
 
-            let processed = executor.execute(&repo, &plan)?;
+            let (processed, inventory) = executor.execute_with_inventory(&repo, &plan)?;
+
+            refreshed = inventory;
 
             println!("PR #{number}: {processed} action(s) processed.");
         } else {
             println!("PR #{number} is already synchronized.");
+        }
+
+        if let Some(pending) = pending
+            && !pending.is_empty()
+        {
+            let inventory = match refreshed {
+                Some(inventory) => inventory,
+                None => scanner.collect()?,
+            };
+
+            crate::automation::HierarchyOrchestrator::new(self.context)
+                .reconcile(&repo, &inventory, &pending)?;
         }
 
         if report.has_unresolved() {

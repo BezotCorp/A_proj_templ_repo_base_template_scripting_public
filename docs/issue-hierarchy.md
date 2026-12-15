@@ -399,3 +399,21 @@ external contributors.
 
 Changes made by the configured automation account do not recursively
 trigger another automatic hierarchy cascade.
+
+## Reconciliation recovery
+
+Explicit reopening directives can propagate to affected hierarchy
+ancestors during pull request reconciliation.
+
+The implementation preserves explicitly reopened sources when
+evaluating simultaneous parent and dependency transitions.
+
+Previous relationship owners remain available through the pending
+hierarchy inventory until successful acknowledgement.
+
+Multiple pending sources share one dependency order and one projected
+issue state calculation.
+
+An authorization policy must be configured before applying hierarchy
+mutations. See [repository orchestration](repository-orchestration.md)
+for configuration and recovery commands.

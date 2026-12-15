@@ -47,6 +47,34 @@ impl<'a> PullCommitFallback<'a> {
         })
     }
 
+    pub(crate) fn recover_merged(
+        &mut self,
+        pull: &RawPullRequest,
+        listing: RawPullCommits,
+    ) -> Result<RawPullCommits, String> {
+        if !pull.is_merged() || pull.base_sha().is_empty() || pull.head_sha().is_empty() {
+            return Err("Missing verified merged pull request revisions.".to_string());
+        }
+
+        if listing.is_complete() {
+            return Ok(listing);
+        }
+
+        let partial = listing.commits().to_vec();
+
+        match self.reconstruct(pull, partial) {
+            Ok(complete) => Ok(complete),
+            Err(error) => {
+                eprintln!(
+                    "PR #{}: merged commit reconstruction unavailable: {error}",
+                    pull.meta().number(),
+                );
+
+                Ok(listing)
+            }
+        }
+    }
+
     fn reconstruct(
         &mut self,
         pull: &RawPullRequest,

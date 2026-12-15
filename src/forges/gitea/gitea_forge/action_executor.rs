@@ -16,6 +16,16 @@ impl ActionExecutor for GiteaForge {
         let repo = repo.as_str();
 
         match action {
+            Action::CloseMilestone { number, id } => {
+                return crate::forges::MilestoneClosure::execute(
+                    crate::forges::ManagedCommentClient::comment_transport(self),
+                    repo,
+                    *number,
+                    *id,
+                    false,
+                )
+                .map_err(|error| format!("Failed to reconcile milestone #{number}: {error}"));
+            }
             Action::TransitionHierarchyIssue {
                 number,
                 open,

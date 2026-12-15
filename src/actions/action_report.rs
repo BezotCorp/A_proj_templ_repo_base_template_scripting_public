@@ -14,6 +14,8 @@ pub(crate) struct ActionReport {
     deleted_issue_actions: usize,
     already_absent_labels: usize,
     linked_parents: usize,
+    closed_milestones: usize,
+    preserved_milestones: usize,
     existing_parents: usize,
     hierarchy_closed: usize,
     hierarchy_reopened: usize,
@@ -23,6 +25,12 @@ pub(crate) struct ActionReport {
 impl ActionReport {
     pub(crate) fn record(&mut self, action: &Action, outcome: ActionOutcome) -> Result<(), String> {
         match (action, outcome) {
+            (Action::CloseMilestone { .. }, ActionOutcome::MilestoneClosed) => {
+                self.closed_milestones += 1;
+            }
+            (Action::CloseMilestone { .. }, ActionOutcome::MilestonePreserved) => {
+                self.preserved_milestones += 1;
+            }
             (
                 Action::TransitionHierarchyIssue { open: false, .. },
                 ActionOutcome::HierarchyIssueClosed,
@@ -139,6 +147,14 @@ impl ActionReport {
         self.hierarchy_reopened
     }
 
+    pub(crate) fn closed_milestones(&self) -> usize {
+        self.closed_milestones
+    }
+
+    pub(crate) fn preserved_milestones(&self) -> usize {
+        self.preserved_milestones
+    }
+
     pub(crate) fn processed(&self) -> usize {
         self.created_pull_requests.len()
             + self.merged_pull_requests.len()
@@ -152,6 +168,8 @@ impl ActionReport {
             + self.already_absent_labels
             + self.linked_parents
             + self.existing_parents
+            + self.closed_milestones
+            + self.preserved_milestones
             + self.hierarchy_closed
             + self.hierarchy_reopened
             + self.hierarchy_unchanged

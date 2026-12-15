@@ -14,6 +14,53 @@ impl ActionPlan {
         Self::default()
     }
 
+    pub(crate) fn close_milestone(&mut self, number: u64, id: u64) -> Result<(), String> {
+        if number == 0 || id == 0 {
+            return Err("Invalid milestone identity.".to_string());
+        }
+
+        for action in &self.actions {
+            if let Action::CloseMilestone {
+                number: existing,
+                id: identity,
+            } = action
+            {
+                if *existing == number && *identity == id {
+                    return Ok(());
+                }
+
+                if *existing == number || *identity == id {
+                    return Err("Conflicting milestone identities.".to_string());
+                }
+            }
+        }
+
+        self.actions.push(Action::CloseMilestone { number, id });
+
+        Ok(())
+    }
+
+    pub(crate) fn changes_inventory(&self) -> bool {
+        self.actions.iter().any(|action| {
+            !matches!(
+                action,
+                Action::UpsertIssueComment { .. }
+                    | Action::UpdateExistingIssueComment { .. }
+                    | Action::CloseMilestone { .. }
+            )
+        })
+    }
+
+    pub(crate) fn reopening_issues(&self) -> std::collections::BTreeSet<u64> {
+        self.actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::ReopenIssue { number } => Some(*number),
+                _ => None,
+            })
+            .collect()
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
         self.actions.is_empty()
     }

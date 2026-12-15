@@ -371,27 +371,103 @@ The workflow uses the existing GitHub App installation token.
 Manual hierarchy reconciliation requires an issue number. The preview
 operation does not mutate issues.
 
-## GitHub milestone reconciliation
+## Durable hierarchy reconciliation
 
-Milestone closure is independent from issue parent relationships.
+Pending hierarchy work is recorded in `pending-hierarchy.ron` on the
+existing repository automation branch.
 
-An open milestone is eligible when its authoritative GitHub counters
-report zero open items and at least one closed item.
+Each entry contains a source issue, previously affected owners, a
+generation identifier and the event semantics required for recovery.
+
+Event collection publishes previously affected owners alongside the
+repository inventory. Pull request reopening actions are registered
+before their execution.
+
+Successful reconciliation acknowledges only matching generations.
+A newer event for the same issue survives an older acknowledgement.
+
+Publication uses the existing Git storage conflict detection mechanism.
+
+### Recovery commands
+
+```bash
+automation resume-hierarchy --preview
+automation resume-hierarchy
+```
+
+Preview lists pending sources without applying hierarchy mutations.
+Repository collection and inventory publication can still occur.
+
+Recovery recomputes decisions from the current inventory. A pending
+record never authorizes an unconditional repository mutation.
+
+A failed reconciliation retains pending work for a later execution.
+
+## Relationship authorization
+
+Hierarchy mutations require `AUTOMATION_HIERARCHY_POLICY`.
+
+A repository whose issue declarations are restricted to trusted authors
+may explicitly configure repository-wide trust.
+
+```text
+trusted:owner/project
+```
+
+Repository-wide trust must not be enabled where untrusted users can
+supply issue declarations.
+
+Alternatively, repository administrators can approve exact normalized
+relationships through a RON mapping.
+
+```ron
+{
+    "owner/project": {
+        10: (None, []),
+        20: (Some(10), []),
+        30: (Some(20), [40]),
+        40: (None, []),
+    },
+}
+```
+
+The first tuple member is the approved structural parent.
+The second member contains approved task dependencies.
+
+The affected relationship component is validated before automatic
+hierarchy mutations. Missing or changed approvals suspend execution.
+
+Preview operations remain available without mutation authorization.
+
+## Cross-forge milestone reconciliation
+
+Milestone eligibility and mutation verification are implemented by the
+Rust automation command.
+
+```bash
+automation reconcile-milestones --preview
+automation reconcile-milestones
+```
+
+The command supports GitHub and Gitea through the existing forge
+configuration and action execution architecture.
+
+An eligible milestone must have all of the following properties.
+
+- A valid provider-specific identity.
+- An open state.
+- Zero open items.
+- At least one closed item.
 
 Empty milestones remain open.
 
-The workflow retrieves every page before mutation, verifies milestone
-identity, refreshes each candidate and validates the mutation response.
+Before each mutation, the executor retrieves the milestone again and
+verifies its identity and current eligibility.
 
-GitHub counts issues and pull requests in milestone counters.
+The executor validates the returned milestone state after mutation.
+An existing manual closure is preserved.
 
-Available manual operations are `milestone-preview` and
-`close-milestones`.
+The GitHub workflow invokes the same Rust command for automatic and
+manual milestone reconciliation.
 
-Automatic milestone reopening is intentionally unsupported. A reopened
-issue does not silently reopen a milestone that a maintainer may have
-closed deliberately.
-
-Milestone reconciliation currently runs in the GitHub workflow.
-Gitea milestone reporting remains available through the existing
-inventory and hierarchy inspection commands.
+Milestone reopening remains a separate maintainer decision.

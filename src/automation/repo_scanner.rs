@@ -1,4 +1,5 @@
 use crate::automation::{Command, CommandContext};
+use crate::automation::{IssueEvent, PendingHierarchy};
 use crate::constants::{
     FLAG_FULL, FLAG_STRICT_IDENTITIES, MAX_PUBLISH_ATTEMPTS, SCAN_COMMIT_MESSAGE, SCAN_PATHS,
 };
@@ -20,6 +21,115 @@ impl<'a> RepoScanner<'a> {
 }
 
 impl RepoScanner<'_> {
+    pub(crate) fn register_reopenings(
+        &self,
+        numbers: &std::collections::BTreeSet<u64>,
+    ) -> Result<PendingHierarchy, String> {
+        let args = self.context.args();
+        let repo = args.resolve_repo()?;
+        let config = ForgeConfig::from_args(args)?;
+        let forge = config.connect().map_err(|error| error.to_string())?;
+
+        let info = forge.repository(&repo).map_err(|error| error.to_string())?;
+
+        if !info.full_name().eq_ignore_ascii_case(&repo) {
+            return Err("Repository identity changed before reopening.".to_string());
+        }
+
+        for attempt in 1..=MAX_PUBLISH_ATTEMPTS {
+            let remote = forge.git_remote(&repo).map_err(|error| error.to_string())?;
+            let store = GitStore::open(remote)?;
+            let snapshot = store.snapshot(AUTOMATION_BRANCH, &[PendingHierarchy::PATH])?;
+            let mut pending = PendingHierarchy::load(snapshot.file(PendingHierarchy::PATH))?;
+
+            if numbers.is_empty() {
+                return Ok(pending);
+            }
+
+            let generation = format!(
+                "{}:{}:{attempt}",
+                snapshot.revision().unwrap_or("initial"),
+                Timestamp::now()?,
+            );
+
+            for number in numbers {
+                pending.register(
+                    *number,
+                    std::collections::BTreeSet::new(),
+                    IssueEvent::Reopened,
+                    &generation,
+                )?;
+            }
+
+            let files = std::collections::BTreeMap::from([(
+                PendingHierarchy::PATH.to_string(),
+                pending.render()?,
+            )]);
+
+            match store.publish(
+                AUTOMATION_BRANCH,
+                snapshot.revision(),
+                &files,
+                "chore: record pending hierarchy propagation",
+            )? {
+                PublishOutcome::Published(_) | PublishOutcome::Unchanged => {
+                    return Ok(pending);
+                }
+                PublishOutcome::Conflict => continue,
+            }
+        }
+
+        Err("Concurrent changes prevented reopening registration.".to_string())
+    }
+
+    pub(crate) fn acknowledge_hierarchy(&self, completed: &PendingHierarchy) -> Result<(), String> {
+        if completed.is_empty() {
+            return Ok(());
+        }
+
+        let args = self.context.args();
+        let repo = args.resolve_repo()?;
+        let config = ForgeConfig::from_args(args)?;
+        let forge = config.connect().map_err(|error| error.to_string())?;
+
+        let info = forge.repository(&repo).map_err(|error| error.to_string())?;
+
+        if !info.full_name().eq_ignore_ascii_case(&repo) {
+            return Err("Repository identity changed during hierarchy recovery.".to_string());
+        }
+
+        for _ in 1..=MAX_PUBLISH_ATTEMPTS {
+            let remote = forge.git_remote(&repo).map_err(|error| error.to_string())?;
+            let store = GitStore::open(remote)?;
+            let snapshot = store.snapshot(AUTOMATION_BRANCH, &[PendingHierarchy::PATH])?;
+
+            let mut current = PendingHierarchy::load(snapshot.file(PendingHierarchy::PATH))?;
+
+            if current.acknowledge(completed) == 0 {
+                return Ok(());
+            }
+
+            let files = std::collections::BTreeMap::from([(
+                PendingHierarchy::PATH.to_string(),
+                current.render()?,
+            )]);
+
+            match store.publish(
+                AUTOMATION_BRANCH,
+                snapshot.revision(),
+                &files,
+                "chore: acknowledge completed hierarchy reconciliation",
+            )? {
+                PublishOutcome::Published(_) | PublishOutcome::Unchanged => {
+                    return Ok(());
+                }
+                PublishOutcome::Conflict => continue,
+            }
+        }
+
+        Err("Concurrent changes prevented hierarchy acknowledgement.".to_string())
+    }
+
     pub(crate) fn collect(&self) -> Result<ScanData, String> {
         self.collect_with_rebuild(false)
     }
@@ -32,8 +142,8 @@ impl RepoScanner<'_> {
     pub(crate) fn collect_for_issue(
         &self,
         force_rebuild: bool,
-        changed: Option<u64>,
-    ) -> Result<(ScanData, std::collections::BTreeSet<u64>), String> {
+        changed: Option<(u64, IssueEvent)>,
+    ) -> Result<(ScanData, PendingHierarchy), String> {
         let args = self.context.args();
         let repo = args.resolve_repo()?;
         let mode = ResolutionMode::from_strict_flag(args.has_flag(FLAG_STRICT_IDENTITIES));
@@ -65,7 +175,11 @@ impl RepoScanner<'_> {
                 .git_remote(&repo)
                 .map_err(|error| format!("Failed to configure Git access to {repo}: {error}"))?;
             let store = GitStore::open(remote)?;
-            let snapshot = store.snapshot(AUTOMATION_BRANCH, &SCAN_PATHS)?;
+            let mut paths = SCAN_PATHS.to_vec();
+            paths.push(PendingHierarchy::PATH);
+
+            let snapshot = store.snapshot(AUTOMATION_BRANCH, &paths)?;
+            let mut pending = PendingHierarchy::load(snapshot.file(PendingHierarchy::PATH))?;
             let existing = match ScanData::from_snapshot(&snapshot) {
                 Ok(existing) => existing,
                 Err(error) if rebuild => {
@@ -74,31 +188,18 @@ impl RepoScanner<'_> {
                 }
                 Err(error) => return Err(error),
             };
-            let mut previous = std::collections::BTreeSet::new();
+            if let Some((number, event)) = changed {
+                let previous = existing
+                    .as_ref()
+                    .map(|data| PendingHierarchy::previous_owners(data, number))
+                    .unwrap_or_default();
 
-            if let (Some(data), Some(number)) = (existing.as_ref(), changed) {
-                for issue in data.issues() {
-                    let owner = issue.metadata().number();
-                    let relationships = issue.relationships();
+                let generation = format!(
+                    "{}:{started_at}:{attempt}",
+                    snapshot.revision().unwrap_or("initial"),
+                );
 
-                    if owner == number {
-                        if let Some(parent) = relationships.active_parent() {
-                            previous.insert(parent);
-                        }
-
-                        if relationships.active_tasks().next().is_some() {
-                            previous.insert(owner);
-                        }
-                    }
-
-                    if relationships.active_parent() == Some(number) {
-                        previous.insert(number);
-                    }
-
-                    if relationships.active_tasks().any(|target| target == number) {
-                        previous.insert(owner);
-                    }
-                }
+                pending.register(number, previous, event, &generation)?;
             }
 
             let known_deletions = existing
@@ -159,10 +260,16 @@ impl RepoScanner<'_> {
                 _ => data,
             };
 
+            let mut files = data.render()?;
+
+            if changed.is_some() {
+                files.insert(PendingHierarchy::PATH.to_string(), pending.render()?);
+            }
+
             let outcome = store.publish(
                 AUTOMATION_BRANCH,
                 snapshot.revision(),
-                &data.render()?,
+                &files,
                 SCAN_COMMIT_MESSAGE,
             )?;
 
@@ -180,11 +287,11 @@ impl RepoScanner<'_> {
                         report.commits_dropped(),
                         outcome.short_revision().unwrap_or_default(),
                     );
-                    return Ok((data, previous));
+                    return Ok((data, pending));
                 }
                 PublishOutcome::Unchanged => {
                     println!("Scan complete: no change, nothing published to {AUTOMATION_BRANCH}.");
-                    return Ok((data, previous));
+                    return Ok((data, pending));
                 }
                 PublishOutcome::Conflict => {
                     eprintln!(

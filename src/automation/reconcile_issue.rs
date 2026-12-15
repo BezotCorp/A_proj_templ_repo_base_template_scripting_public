@@ -156,9 +156,9 @@ impl Command for ReconcileIssue<'_> {
         let hierarchy_enabled =
             args.has_flag(crate::defaults::FLAG_ENABLE_HIERARCHY) && event.refreshes_hierarchy();
 
-        let (cache, previous) = RepoScanner::new(self.context).collect_for_issue(
+        let (cache, pending) = RepoScanner::new(self.context).collect_for_issue(
             event.requires_rebuild(),
-            hierarchy_enabled.then_some(number),
+            hierarchy_enabled.then_some((number, event)),
         )?;
         let mut plan = ActionPlan::new();
 
@@ -182,13 +182,17 @@ impl Command for ReconcileIssue<'_> {
             }
         }
 
-        let processed = ReconciliationExecutor::new(self.context).execute(&repo, &plan)?;
+        let (processed, refreshed) =
+            ReconciliationExecutor::new(self.context).execute_with_inventory(&repo, &plan)?;
 
         println!("Issue #{number}: {processed} reconciliation action(s) processed.");
 
         if hierarchy_enabled {
-            crate::automation::HierarchyOrchestrator::new(self.context)
-                .reconcile(&repo, &cache, number, event, &previous)?;
+            crate::automation::HierarchyOrchestrator::new(self.context).reconcile(
+                &repo,
+                refreshed.as_ref().unwrap_or(&cache),
+                &pending,
+            )?;
         }
 
         Ok(())

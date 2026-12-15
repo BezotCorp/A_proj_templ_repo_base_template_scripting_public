@@ -281,3 +281,27 @@ label action.
 
 A stale or unavailable requirement prevents execution of dependent actions.
 The next reconciliation must derive a new plan from refreshed data.
+
+## Milestone actions
+
+`CloseMilestone` contains both the provider-specific resource number
+and the expected milestone identity.
+
+The action plan rejects conflicting identifiers and deduplicates
+identical closure requests.
+
+| Outcome              | Meaning                                       |
+| -------------------- | --------------------------------------------- |
+| `MilestoneClosed`    | The provider confirmed the closed state       |
+| `MilestonePreserved` | Current eligibility no longer permits closure |
+
+GitHub resolves milestones by repository milestone number.
+Gitea resolves milestones by milestone identifier.
+
+## Inventory refresh
+
+Plans containing only managed issue comments do not require a repository
+inventory refresh.
+
+Issue state transitions and repository mutations continue to trigger
+inventory collection through the reconciliation executor.

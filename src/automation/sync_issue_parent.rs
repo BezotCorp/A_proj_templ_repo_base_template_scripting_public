@@ -63,6 +63,12 @@ impl Command for SyncIssueParent<'_> {
             return Ok(());
         }
 
+        crate::automation::HierarchyPolicy::authorize(
+            &repo,
+            data.issues(),
+            &std::collections::BTreeSet::from([child]),
+        )?;
+
         let report = self.context.apply(&repo, &plan)?;
 
         println!(

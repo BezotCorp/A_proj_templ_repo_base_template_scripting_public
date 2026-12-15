@@ -1,6 +1,10 @@
 /// A repository mutation requested by an automation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Action {
+    CloseMilestone {
+        number: u64,
+        id: u64,
+    },
     TransitionHierarchyIssue {
         number: u64,
         open: bool,

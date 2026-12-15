@@ -75,6 +75,10 @@ impl GiteaForge {
 }
 
 impl Forge for GiteaForge {
+    fn completed_milestones(&self, repo: &str) -> Result<Vec<(u64, u64)>, ForgeError> {
+        crate::forges::MilestoneClosure::candidates(&self.transport, repo, false)
+    }
+
     fn provider(&self) -> ProviderKey {
         ProviderKey::gitea(self.access.instance().clone())
     }

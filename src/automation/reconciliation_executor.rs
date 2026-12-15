@@ -11,8 +11,17 @@ impl<'a> ReconciliationExecutor<'a> {
     }
 
     pub(crate) fn execute(&self, repo: &str, plan: &ActionPlan) -> Result<usize, String> {
+        self.execute_with_inventory(repo, plan)
+            .map(|(processed, _)| processed)
+    }
+
+    pub(crate) fn execute_with_inventory(
+        &self,
+        repo: &str,
+        plan: &ActionPlan,
+    ) -> Result<(usize, Option<crate::scan::ScanData>), String> {
         if plan.is_empty() {
-            return Ok(0);
+            return Ok((0, None));
         }
 
         let execution = self.context.apply(repo, plan);
@@ -38,16 +47,22 @@ impl<'a> ReconciliationExecutor<'a> {
                     );
                 }
 
-                scanner.collect_with_rebuild(deleted > 0).map_err(|error| {
+                if !plan.changes_inventory() {
+                    return Ok((processed, None));
+                }
+
+                let inventory = scanner.collect_with_rebuild(deleted > 0).map_err(|error| {
                     format!(
                         "{processed} action(s) processed, but repository refresh failed: {error}"
                     )
                 })?;
 
-                Ok(processed)
+                Ok((processed, Some(inventory)))
             }
             Err(error) => {
-                if let Err(refresh_error) = scanner.collect() {
+                if plan.changes_inventory()
+                    && let Err(refresh_error) = scanner.collect()
+                {
                     return Err(format!(
                         "{error}\nPost-failure repository refresh also failed: {refresh_error}"
                     ));

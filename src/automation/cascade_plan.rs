@@ -19,6 +19,16 @@ impl CascadePlan {
         sources: &BTreeSet<u64>,
         preserve_open: Option<u64>,
     ) -> Result<Self, String> {
+        let preserved = preserve_open.into_iter().collect::<BTreeSet<_>>();
+
+        Self::build_preserving(hierarchy, sources, &preserved)
+    }
+
+    pub(crate) fn build_preserving(
+        hierarchy: &IssueHierarchy<'_>,
+        sources: &BTreeSet<u64>,
+        preserved: &BTreeSet<u64>,
+    ) -> Result<Self, String> {
         let order = hierarchy.propagation_order_for(sources)?;
 
         let mut projected = BTreeMap::<u64, bool>::new();
@@ -34,7 +44,12 @@ impl CascadePlan {
             let mut progress = IssueProgress::default();
             let mut expected = BTreeMap::new();
 
-            let mut unsafe_transition = hierarchy.subtree_has_problems(number)
+            let descendants = hierarchy.required_issues(number);
+
+            let mut unsafe_transition = hierarchy.problems().contains_key(&number)
+                || descendants
+                    .iter()
+                    .any(|target| hierarchy.problems().contains_key(target))
                 || issue.metadata().has_label(LABEL_REQUIRED_MISSING);
 
             if let Some(requirements) = hierarchy.requirements(number) {
@@ -65,7 +80,7 @@ impl CascadePlan {
             }
 
             let complete = progress.complete()
-                && hierarchy.required_issues(number).iter().all(|required| {
+                && descendants.iter().all(|required| {
                     let Some(target) = hierarchy.issue(*required) else {
                         return false;
                     };
@@ -84,7 +99,7 @@ impl CascadePlan {
                     !open
                 });
 
-            if hierarchy.required_issues(number).iter().any(|required| {
+            if descendants.iter().any(|required| {
                 blocked.contains(required)
                     || hierarchy
                         .issue(*required)
@@ -98,7 +113,7 @@ impl CascadePlan {
                 progress.total() > 0,
                 complete,
                 unsafe_transition,
-                preserve_open == Some(number) && current,
+                preserved.contains(&number) && current,
             );
 
             if transition == CascadeTransition::Blocked {

@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use crate::actions::ActionPlan;
 use crate::automation::{
-    CascadePlan, CommandContext, HierarchyComment, IssueEvent, IssueHierarchy, NativeRelationships,
-    ParentLinkPlanner, ReconciliationExecutor,
+    CascadePlan, CommandContext, HierarchyComment, HierarchyPolicy, IssueHierarchy,
+    NativeRelationships, ParentLinkPlanner, PendingHierarchy, ReconciliationExecutor, RepoScanner,
 };
 use crate::forges::ForgeConfig;
 use crate::scan::ScanData;
@@ -23,40 +23,46 @@ impl HierarchyOrchestrator<'_> {
         &self,
         repo: &str,
         data: &ScanData,
-        number: u64,
-        event: IssueEvent,
-        previous: &BTreeSet<u64>,
+        pending: &PendingHierarchy,
     ) -> Result<(), String> {
-        if !event.refreshes_hierarchy() {
+        if pending.is_empty() {
             return Ok(());
+        }
+
+        let numbers = pending.numbers();
+        let mut previous = BTreeSet::new();
+        let mut preserved = BTreeSet::new();
+
+        for number in &numbers {
+            previous.extend(pending.owners(*number));
+
+            if pending.preserves_open(*number) {
+                preserved.insert(*number);
+            }
         }
 
         let mut sources = previous
             .iter()
+            .chain(numbers.iter())
             .copied()
-            .filter(|source| data.issue(*source).is_some())
+            .filter(|number| data.issue(*number).is_some())
             .collect::<BTreeSet<_>>();
-
-        if data.issue(number).is_some() {
-            sources.insert(number);
-        }
-
-        if sources.is_empty() {
-            println!("No surviving hierarchy sources for issue #{number}.");
-            return Ok(());
-        }
 
         let declared = IssueHierarchy::build(data.issues())?;
 
-        let relevant = !previous.is_empty()
-            || declared.parent(number).is_some()
-            || declared.requirements(number).is_some()
-            || declared.dependents(number).is_some()
-            || declared.problems().contains_key(&number);
+        sources.retain(|number| {
+            previous.contains(number)
+                || declared.parent(*number).is_some()
+                || declared.requirements(*number).is_some()
+                || declared.dependents(*number).is_some()
+                || declared.problems().contains_key(number)
+        });
 
-        if !relevant {
-            return Ok(());
+        if sources.is_empty() {
+            return RepoScanner::new(self.context).acknowledge_hierarchy(pending);
         }
+
+        HierarchyPolicy::authorize(repo, data.issues(), &sources)?;
 
         let config = ForgeConfig::from_args(self.context.args())?;
         let forge = config.connect().map_err(|error| error.to_string())?;
@@ -65,17 +71,24 @@ impl HierarchyOrchestrator<'_> {
             .native_hierarchy(repo)
             .map_err(|error| error.to_string())?;
 
-        let explicit_parent = data
-            .issue(number)
-            .and_then(|issue| issue.relationships().active_parent());
-
-        if event.synchronizes_parent()
-            && explicit_parent.is_some()
-            && let Some(inventory) = native.as_ref()
-        {
+        if let Some(inventory) = native.as_ref() {
             let mut links = ActionPlan::new();
 
-            ParentLinkPlanner::schedule(number, data.issues(), inventory, &mut links)?;
+            for number in &numbers {
+                if !pending.synchronizes_parent(*number) {
+                    continue;
+                }
+
+                let Some(issue) = data.issue(*number) else {
+                    continue;
+                };
+
+                if issue.relationships().active_parent().is_none() {
+                    continue;
+                }
+
+                ParentLinkPlanner::schedule(*number, data.issues(), inventory, &mut links)?;
+            }
 
             if !links.is_empty() {
                 self.context.apply(repo, &links)?;
@@ -85,8 +98,7 @@ impl HierarchyOrchestrator<'_> {
                         .native_hierarchy(repo)
                         .map_err(|error| error.to_string())?
                         .ok_or_else(|| {
-                            "Native hierarchy became unavailable after parent synchronization."
-                                .to_string()
+                            "Native hierarchy unavailable after relationship creation.".to_string()
                         })?,
                 );
             }
@@ -98,22 +110,20 @@ impl HierarchyOrchestrator<'_> {
 
         let hierarchy = IssueHierarchy::build_with_native(data.issues(), comparison.as_ref())?;
 
-        let preserve = event.preserves_open_state().then_some(number);
-
-        let cascade = CascadePlan::build_for(&hierarchy, &sources, preserve)?;
+        let cascade = CascadePlan::build_preserving(&hierarchy, &sources, &preserved)?;
 
         let label = self.context.args().resolve_development_label()?;
         let mut plan = ActionPlan::new();
 
         cascade.schedule(&hierarchy, &label, &mut plan)?;
 
-        HierarchyComment::schedule(&cascade, &hierarchy, previous, &mut plan);
+        HierarchyComment::schedule(&cascade, &hierarchy, &previous, &mut plan);
 
         let processed = ReconciliationExecutor::new(self.context).execute(repo, &plan)?;
 
         println!(
-            "Hierarchy for #{number}: {} source(s), {} transition(s), \
-             {} blocked issue(s), {processed} processed action(s).",
+            "Hierarchy: {} source(s), {} transition(s), {} blocked issue(s), \
+             {processed} processed action(s).",
             sources.len(),
             cascade.transitions(),
             cascade.blocked(),
@@ -121,11 +131,11 @@ impl HierarchyOrchestrator<'_> {
 
         if cascade.blocked() > 0 {
             return Err(format!(
-                "Hierarchy reconciliation encountered {} blocked issue(s).",
+                "{} blocked hierarchy decision(s) remain pending.",
                 cascade.blocked(),
             ));
         }
 
-        Ok(())
+        RepoScanner::new(self.context).acknowledge_hierarchy(pending)
     }
 }

@@ -140,3 +140,35 @@ fn repeated_reopen_after_state_synchronization_is_unchanged() {
         IssueTransition::Unchanged
     );
 }
+
+#[test]
+fn missing_required_information_prevents_development_completion() {
+    assert_eq!(
+        IssueTransition::development_status(true, false, true),
+        IssueTransition::Unchanged,
+    );
+}
+
+#[test]
+fn complete_information_allows_development_completion() {
+    assert_eq!(
+        IssueTransition::development_status(true, false, false),
+        IssueTransition::MarkDone,
+    );
+}
+
+#[test]
+fn missing_information_does_not_reopen_closed_issues() {
+    assert_eq!(
+        IssueTransition::development_status(false, false, true),
+        IssueTransition::Unchanged,
+    );
+}
+
+#[test]
+fn existing_development_status_remains_idempotent() {
+    assert_eq!(
+        IssueTransition::development_status(true, true, false),
+        IssueTransition::Unchanged,
+    );
+}

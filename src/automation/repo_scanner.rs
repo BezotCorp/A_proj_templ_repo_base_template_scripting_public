@@ -19,8 +19,8 @@ impl<'a> RepoScanner<'a> {
     }
 }
 
-impl<'a> Command for RepoScanner<'a> {
-    fn run(&self) -> Result<(), String> {
+impl RepoScanner<'_> {
+    pub(crate) fn collect(&self) -> Result<ScanData, String> {
         let args = self.context.args();
         let repo = args.resolve_repo()?;
         let mode = ResolutionMode::from_strict_flag(args.has_flag(FLAG_STRICT_IDENTITIES));
@@ -103,11 +103,11 @@ impl<'a> Command for RepoScanner<'a> {
                         report.commits_dropped(),
                         outcome.short_revision().unwrap_or_default(),
                     );
-                    return Ok(());
+                    return Ok(data);
                 }
                 PublishOutcome::Unchanged => {
                     println!("Scan complete: no change, nothing published to {AUTOMATION_BRANCH}.");
-                    return Ok(());
+                    return Ok(data);
                 }
                 PublishOutcome::Conflict => {
                     eprintln!(
@@ -120,6 +120,12 @@ impl<'a> Command for RepoScanner<'a> {
         Err(format!(
             "{AUTOMATION_BRANCH} kept changing: gave up after {MAX_PUBLISH_ATTEMPTS} attempts. Nothing was published."
         ))
+    }
+}
+
+impl<'a> Command for RepoScanner<'a> {
+    fn run(&self) -> Result<(), String> {
+        self.collect().map(|_| ())
     }
 
     fn help(&self) -> &'static str {

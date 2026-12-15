@@ -117,3 +117,97 @@ fn a_half_written_block_is_refused() {
             .is_err()
     );
 }
+
+#[test]
+fn synchronization_removes_obsolete_automatic_closures() {
+    let block = block_for(&["#10"], &[]);
+    let body = format!("Description\n\n{}", managed("Closes #10\n"));
+
+    assert_eq!(
+        block.synchronize(&body).expect("remove obsolete closure"),
+        "Description",
+    );
+}
+
+#[test]
+fn synchronization_preserves_text_on_both_sides() {
+    let block = block_for(&["#10"], &[]);
+
+    let body = format!("Introduction\n\n{}\n\nConclusion", managed("Closes #10\n"),);
+
+    assert_eq!(
+        block.synchronize(&body).expect("remove obsolete closure"),
+        "Introduction\n\nConclusion",
+    );
+}
+
+#[test]
+fn synchronization_keeps_a_body_without_managed_closures() {
+    let block = block_for(&[], &[]);
+    let body = "Manual description\n\nCloses #42";
+
+    assert_eq!(block.synchronize(body).expect("unchanged body"), body,);
+}
+
+#[test]
+fn synchronization_is_stable_after_removing_the_last_closure() {
+    let block = block_for(&[], &[]);
+    let body = managed("Closes #10\n");
+
+    let first = block.synchronize(&body).expect("first synchronization");
+    let second = block.synchronize(&first).expect("second synchronization");
+
+    assert_eq!(first, second);
+    assert!(second.is_empty());
+}
+
+#[test]
+fn synchronization_rejects_duplicate_managed_blocks() {
+    let block = block_closing_ten();
+    let body = format!("{}\n\n{}", managed("Closes #10\n"), managed("Closes #10\n"),);
+
+    assert!(block.synchronize(&body).is_err());
+}
+
+#[test]
+fn synchronization_rejects_reversed_markers() {
+    let block = block_for(&[], &[]);
+
+    let body = format!("{AUTO_CLOSES_END}\nCloses #10\n{AUTO_CLOSES_START}");
+
+    assert!(block.synchronize(&body).is_err());
+}
+
+#[test]
+fn synchronization_rejects_an_incomplete_empty_block() {
+    let block = block_for(&[], &[]);
+
+    assert!(block.synchronize(AUTO_CLOSES_START).is_err());
+}
+
+#[test]
+fn synchronization_is_stable_when_eligibility_is_unchanged() {
+    let block = block_closing_ten();
+
+    let first = block
+        .synchronize("Description")
+        .expect("first synchronization");
+    let second = block.synchronize(&first).expect("second synchronization");
+
+    assert_eq!(first, second);
+}
+
+#[test]
+fn changing_the_assignee_removes_the_previous_closure() {
+    let original = block_closing_ten();
+    let updated = block_for(&["#10"], &[issue_assigned_to(10, &[AUTHOR + 1])]);
+
+    let body = original
+        .synchronize("Description")
+        .expect("initial closure");
+
+    assert_eq!(
+        updated.synchronize(&body).expect("updated closure"),
+        "Description",
+    );
+}

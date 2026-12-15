@@ -27,14 +27,30 @@ impl<'a> IssueLifecycle<'a> {
 
     pub(crate) fn on_issue_closed(&self) -> Result<(), String> {
         let args = self.context.args();
+        let repo = args.resolve_repo()?;
         let number = args.resolve_issue_number()?;
 
         if number == 0 {
             return Err("Issue number must be positive.".to_string());
         }
 
-        let repo = args.resolve_repo()?;
         let cache = ScanLoader::load(args)?;
+        let mut plan = ActionPlan::new();
+
+        self.schedule_closed(&cache, number, &mut plan)?;
+
+        self.apply(&repo, &plan)
+    }
+
+    pub(crate) fn schedule_closed(
+        &self,
+        cache: &crate::scan::ScanData,
+        number: u64,
+        plan: &mut ActionPlan,
+    ) -> Result<(), String> {
+        if number == 0 {
+            return Err("Issue number must be positive.".to_string());
+        }
 
         let issue = cache
             .issue(number)
@@ -42,19 +58,12 @@ impl<'a> IssueLifecycle<'a> {
 
         let metadata = issue.metadata();
 
-        if metadata.is_open() {
-            println!("Issue #{number} is open in the scan. No label removed.");
-            return Ok(());
-        }
-
         let transition =
             IssueTransition::closed(metadata.is_open(), metadata.has_label(&self.label));
 
-        let mut plan = ActionPlan::new();
+        transition.schedule(plan, number, &self.label);
 
-        transition.schedule(&mut plan, number, &self.label);
-
-        self.apply(&repo, &plan)
+        Ok(())
     }
 
     fn process_pull_request(&self, merged: bool) -> Result<(), String> {
@@ -85,13 +94,27 @@ impl<'a> IssueLifecycle<'a> {
 
         let report = DirectiveReport::new(&automation, &self.label)?;
         let outcomes = report.actionable()?;
+        let mut plan = ActionPlan::new();
+
+        self.schedule(&automation, outcomes, merged, &mut plan)?;
+
+        self.apply(&repo, &plan)
+    }
+
+    pub(crate) fn schedule(
+        &self,
+        automation: &AutomationContext,
+        outcomes: &crate::directives::IssueOutcomes,
+        merged: bool,
+        plan: &mut ActionPlan,
+    ) -> Result<(), String> {
+        let number = automation.item_number();
+
         let references = if merged {
             outcomes.closing()
         } else {
             outcomes.reopening()
         };
-
-        let mut plan = ActionPlan::new();
 
         for reference in references {
             let issue = automation.issue_ref(reference).ok_or_else(|| {
@@ -105,15 +128,19 @@ impl<'a> IssueLifecycle<'a> {
             let has_label = metadata.has_label(&self.label);
 
             let transition = if merged {
-                IssueTransition::merged(is_open, has_label)
+                IssueTransition::development_status(
+                    is_open,
+                    has_label,
+                    metadata.has_label(crate::constants::LABEL_REQUIRED_MISSING),
+                )
             } else {
                 IssueTransition::reopened(is_open, has_label)
             };
 
-            transition.schedule(&mut plan, metadata.number(), &self.label);
+            transition.schedule(plan, metadata.number(), &self.label);
         }
 
-        self.apply(&repo, &plan)
+        Ok(())
     }
 
     fn apply(&self, repo: &str, plan: &ActionPlan) -> Result<(), String> {

@@ -1,69 +1,252 @@
-name: Automation - Sync main to dev
+name: Repository automation
 
 on:
-  pull_request:
-    types: [closed]
-    branches: [main]
+  pull_request_target:
+    branches:
+      - dev
+      - main
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - edited
+      - ready_for_review
+      - closed
+
+  issues:
+    types:
+      - closed
+      - assigned
+      - unassigned
+      - labeled
+      - unlabeled
+
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Operation
+        required: true
+        type: choice
+        options:
+          - scan
+          - full-scan
+          - reconcile-pr
+          - sync
+
+      pull_request:
+        description: Pull request number for reconciliation
+        required: false
+        type: string
 
 permissions:
-  contents: write
-  pull-requests: write
-  issues: write
+  contents: read
 
 concurrency:
-  group: sync-main-to-dev
-  cancel-in-progress: false
+  group: repository-automation-${{ github.repository }}
+  queue: max
 
 jobs:
-  sync-main-to-dev:
-    if: github.event.pull_request.merged == true
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+  reconcile:
+    name: Repository reconciliation
 
-    env:
-      SYNC_BRANCH: sync/main-into-dev
-      SOURCE_BRANCH: main
-      TARGET_BRANCH: dev
+    if: >-
+      vars.AUTOMATION_ENABLED == 'true' &&
+      (
+        (
+          github.event_name == 'workflow_dispatch' &&
+          github.ref_name == github.event.repository.default_branch
+        ) ||
+        (
+          github.event_name == 'issues' &&
+          (
+            github.event.action == 'closed' ||
+            github.event.action == 'assigned' ||
+            github.event.action == 'unassigned' ||
+            (
+              (
+                github.event.action == 'labeled' ||
+                github.event.action == 'unlabeled'
+              ) &&
+              github.event.label.name == 'issue-required-missing'
+            )
+          )
+        ) ||
+        (
+          github.event_name == 'pull_request_target' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.head.ref != 'sync/main-into-dev' &&
+          (
+            github.event.action != 'edited' ||
+            format('{0}', github.event.sender.id) != vars.AUTOMATION_GITHUB_BOT_ID
+          ) &&
+          (
+            github.event.action != 'closed' ||
+            github.event.pull_request.merged == true
+          )
+        )
+      )
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
-      - name: Checkout current repository
-        uses: actions/checkout@v4
+      - name: Validate automation configuration
+        shell: bash
+        env:
+          BOT_ID: ${{ vars.AUTOMATION_GITHUB_BOT_ID }}
+          DATA_REPO: ${{ vars.AUTOMATION_DATA_REPO }}
+          DATA_TOKEN: ${{ secrets.AUTOMATION_DATA_TOKEN }}
+          APP_ID: ${{ secrets.BOT_APP_ID }}
+          APP_KEY: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
 
-      - name: Generate GitHub App token
+          [[ "$BOT_ID" =~ ^[1-9][0-9]*$ ]] || {
+            echo "::error::Missing or invalid AUTOMATION_GITHUB_BOT_ID"
+            exit 1
+          }
+
+          [[ "$DATA_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || {
+            echo "::error::Missing or invalid AUTOMATION_DATA_REPO"
+            exit 1
+          }
+
+          : "${DATA_TOKEN:?Missing AUTOMATION_DATA_TOKEN}"
+          : "${APP_ID:?Missing BOT_APP_ID}"
+          : "${APP_KEY:?Missing BOT_APP_PRIVATE_KEY}"
+
+      - name: Checkout trusted automation sources
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: refs/heads/${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Build automation
+        shell: bash
+        run: cargo build --locked
+
+      - name: Generate repository installation token
         id: app-token
-        uses: tibdex/github-app-token@v2
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
         with:
-          app_id: ${{ secrets.BOT_APP_ID }}
-          private_key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          app-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
 
-      - name: Checkout automation repository
-        uses: actions/checkout@v4
-        with:
-          repository: organization-ai-projects/A_templ_repo_base_template_scripting_public
-          ref: main
-          token: ${{ steps.app-token.outputs.token }}
-          path: .automation
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Create or update sync branch
-        working-directory: .automation
+      - name: Reconcile repository event
+        shell: bash
         env:
           APP_GH_TOKEN: ${{ steps.app-token.outputs.token }}
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-        run: cargo run -- automation sync-branch --repo "${{ github.repository }}" --source-branch "${SOURCE_BRANCH}" --sync-branch "${SYNC_BRANCH}"
+          AUTOMATION_DATA_TOKEN: ${{ secrets.AUTOMATION_DATA_TOKEN }}
+          AUTOMATION_DATA_REPO: ${{ vars.AUTOMATION_DATA_REPO }}
+          AUTOMATION_GITHUB_BOT_ID: ${{ vars.AUTOMATION_GITHUB_BOT_ID }}
+          DEVELOPMENT_LABEL: ${{ vars.AUTOMATION_DEVELOPMENT_LABEL }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BASE: ${{ github.event.pull_request.base.ref }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          CHANGED_LABEL: ${{ github.event.label.name }}
+          MANUAL_OPERATION: ${{ inputs.operation }}
+          MANUAL_PR: ${{ inputs.pull_request }}
+        run: |
+          set -euo pipefail
 
-      - name: Create sync pull request if missing
-        working-directory: .automation
-        env:
-          APP_GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-        run: cargo run -- automation sync-pull-request --repo "${{ github.repository }}" --source-branch "${SOURCE_BRANCH}" --target-branch "${TARGET_BRANCH}" --sync-branch "${SYNC_BRANCH}"
+          binary="$GITHUB_WORKSPACE/target/debug/repo_base_template_scripting_public"
 
-      - name: Apply labels and merge sync pull request
-        working-directory: .automation
-        env:
-          APP_GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-        run: cargo run -- automation merge-sync-pull-request --repo "${{ github.repository }}" --pr-number "${PR_NUMBER}"
+          [[ -x "$binary" ]] || {
+            echo "::error::Automation executable not found"
+            exit 1
+          }
+
+          common=(--repo "$GITHUB_REPOSITORY")
+          label=()
+
+          if [[ -n "$DEVELOPMENT_LABEL" ]]; then
+            label=(--label "$DEVELOPMENT_LABEL")
+          fi
+
+          case "$EVENT_NAME" in
+            pull_request_target)
+              if [[ "$EVENT_ACTION" == "closed" && "$PR_BASE" == "main" ]]; then
+                "$binary" automation sync \
+                  "${common[@]}" \
+                  --worktree "$GITHUB_WORKSPACE"
+
+                "$binary" automation scan "${common[@]}"
+              else
+                [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
+
+                "$binary" automation reconcile-pr \
+                  "${common[@]}" \
+                  --pr "$PR_NUMBER" \
+                  --worktree "$GITHUB_WORKSPACE" \
+                  "${label[@]}"
+              fi
+              ;;
+
+            issues)
+              [[ "$ISSUE_NUMBER" =~ ^[1-9][0-9]*$ ]]
+
+              changed_label=()
+
+              if [[ -n "$CHANGED_LABEL" ]]; then
+                changed_label=(--changed-label "$CHANGED_LABEL")
+              fi
+
+              "$binary" automation reconcile-issue \
+                "${common[@]}" \
+                --issue "$ISSUE_NUMBER" \
+                --issue-event "$EVENT_ACTION" \
+                --worktree "$GITHUB_WORKSPACE" \
+                "${label[@]}" \
+                "${changed_label[@]}"
+              ;;
+
+            workflow_dispatch)
+              case "$MANUAL_OPERATION" in
+                scan)
+                  "$binary" automation scan "${common[@]}"
+                  ;;
+
+                full-scan)
+                  "$binary" automation scan "${common[@]}" --full
+                  ;;
+
+                reconcile-pr)
+                  [[ "$MANUAL_PR" =~ ^[1-9][0-9]*$ ]] || {
+                    echo "::error::A positive pull request number is required"
+                    exit 1
+                  }
+
+                  "$binary" automation reconcile-pr \
+                    "${common[@]}" \
+                    --pr "$MANUAL_PR" \
+                    --worktree "$GITHUB_WORKSPACE" \
+                    "${label[@]}"
+                  ;;
+
+                sync)
+                  "$binary" automation sync \
+                    "${common[@]}" \
+                    --worktree "$GITHUB_WORKSPACE"
+
+                  "$binary" automation scan "${common[@]}"
+                  ;;
+
+                *)
+                  echo "::error::Unsupported manual operation"
+                  exit 1
+                  ;;
+              esac
+              ;;
+
+            *)
+              echo "::error::Unsupported repository event"
+              exit 1
+              ;;
+          esac

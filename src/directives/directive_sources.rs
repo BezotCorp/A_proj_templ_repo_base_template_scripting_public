@@ -54,6 +54,7 @@ impl DirectiveSources {
     pub(crate) fn inputs(body: &str) -> Result<String, String> {
         let normalized = body.replace("\r\n", "\n");
         let body = Self::without_report(&normalized)?;
+        let body = crate::directives::NeutralizationPlan::restore_managed_rejections(&body)?;
 
         let input_block = Self::block(&body, Self::INPUT_START, Self::INPUT_END)?;
         let auto_closes = Self::block(&body, AUTO_CLOSES_START, AUTO_CLOSES_END)?;

@@ -5,6 +5,8 @@ use crate::cli::CommandArgs;
 use crate::constants::{FLAG_HELP, FLAG_HELP_SHORT};
 use crate::defaults::CREATE_PULL_REQUEST;
 use crate::defaults::DONE_IN_DEV_STATUS;
+use crate::defaults::RECONCILE_ISSUE;
+use crate::defaults::RECONCILE_PULL_REQUEST;
 use crate::defaults::{
     AUTO_ADD_CLOSES, AUTOMATION_BRANCH, CLOSURE_NEUTRALIZER, CLOSURE_NEUTRALIZER_REEVALUATE,
     CLOSURE_NEUTRALIZER_SKIP_CHECK, DIRECTIVE_CONFLICT_GUARD, GENERATE_PR_DESCRIPTION,
@@ -71,6 +73,8 @@ impl AutomationCli {
         use crate::automation::IdentityLink;
         use crate::automation::IssueReopenOnDev;
         use crate::automation::MergeSyncPullRequest;
+        use crate::automation::ReconcileIssue;
+        use crate::automation::ReconcilePullRequest;
         use crate::automation::RefreshPrValidation;
         use crate::automation::RepoScanner;
         use crate::automation::ResolveWorkflowRunPr;
@@ -92,6 +96,8 @@ impl AutomationCli {
             REFRESH_PR_VALIDATION => Some(Box::new(RefreshPrValidation::new(context))),
             RESOLVE_WORKFLOW_RUN_PR => Some(Box::new(ResolveWorkflowRunPr::new(context))),
             CREATE_PULL_REQUEST => Some(Box::new(CreatePullRequest::new(context))),
+            RECONCILE_ISSUE => Some(Box::new(ReconcileIssue::new(context))),
+            RECONCILE_PULL_REQUEST => Some(Box::new(ReconcilePullRequest::new(context))),
             SCAN => Some(Box::new(RepoScanner::new(context))),
             SYNC => Some(Box::new(Sync::new(context))),
             MERGE_SYNC_PULL_REQUEST => Some(Box::new(MergeSyncPullRequest::new(context))),
@@ -108,6 +114,8 @@ impl AutomationCli {
         println!("Usage: automation <subcommand> [options]");
         println!();
         println!("Available subcommands:");
+        println!("  {RECONCILE_ISSUE}    Reconcile an issue event and affected pull requests");
+        println!("  {RECONCILE_PULL_REQUEST}    Reconcile a pull request and its issues");
         println!("  {SYNC}    Synchronize branches through a managed pull request");
         println!("  {MERGE_SYNC_PULL_REQUEST}    Merge or schedule a synchronization PR");
         println!("  {SYNC_BRANCH}    Synchronize a technical branch");

@@ -68,7 +68,7 @@ impl BodyContract<'_> {
         let repo = self.context.args().resolve_repo()?;
         let automation = AutomationContext::new(self.context.args())?;
         let item = automation.item()?;
-        let body = self.build_body(item)?;
+        let body = self.build_body(&automation)?;
 
         if self.context.args().has_flag(FLAG_GH_WRITE_PR) {
             let mut plan = ActionPlan::new();
@@ -91,7 +91,7 @@ impl BodyContract<'_> {
     fn guard_contract(&self) -> Result<(), String> {
         let automation = AutomationContext::new(self.context.args())?;
         let item = automation.item()?;
-        let expected = self.build_body(item)?;
+        let expected = self.build_body(&automation)?;
 
         if expected != item.body() {
             return Err(PR_BODY_MISMATCH.to_string());
@@ -115,22 +115,51 @@ impl BodyContract<'_> {
         (base_ref, head_ref)
     }
 
-    fn build_body(&self, item: &PullRequestRecord) -> Result<String, String> {
-        let (base_ref, head_ref) = self.branch_refs(item);
+    fn build_body(&self, automation: &AutomationContext) -> Result<String, String> {
+        let item = automation.item()?;
 
         if !item.commits_complete() {
-            return Err(
-                "Cannot generate a reliable PR body from an incomplete commit list.".to_string(),
-            );
+            return Err("Complete commit data is required for pull request reporting.".to_string());
         }
+
+        let input = if item.targets_dev() {
+            let block = crate::directives::ManagedClosesBlock::for_pull_request(item, |number| {
+                automation.issue(number)
+            });
+
+            block.synchronize(item.body())?
+        } else {
+            item.body().to_string()
+        };
 
         let directives = DirectiveReport::analyze(
             item.metadata().title(),
-            item.body(),
+            &input,
             item.commits(),
             item.directive_conflicts(),
             &self.context.args().resolve_development_label()?,
         )?;
+
+        let rendered = self.render_report(item, &directives)?;
+
+        let neutralization =
+            crate::directives::NeutralizationPlan::from_body(item, &rendered, |number| {
+                automation.issue(number)
+            })?;
+
+        Ok(neutralization.body().to_string())
+    }
+
+    pub(crate) fn render_report(
+        &self,
+        item: &PullRequestRecord,
+        directives: &DirectiveReport,
+    ) -> Result<String, String> {
+        if !item.commits_complete() {
+            return Err("Complete commit data is required for pull request reporting.".to_string());
+        }
+
+        let (base_ref, head_ref) = self.branch_refs(item);
 
         self.render(&PullRequestDescription::new(
             &base_ref,
@@ -138,7 +167,7 @@ impl BodyContract<'_> {
             item.base_sha(),
             item.head_sha(),
             item.commits(),
-            &directives,
+            directives,
         ))
     }
 

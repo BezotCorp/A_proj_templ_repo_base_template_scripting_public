@@ -321,3 +321,8 @@ Generation fails if the mandatory content cannot fit within the budget.
 
 All planned pull request body mutations are checked before the first
 forge action is executed.
+
+## Repository orchestration
+
+See [Repository orchestration](repository-orchestration.md) for event
+dispatch, reconciliation, configuration and failure recovery.

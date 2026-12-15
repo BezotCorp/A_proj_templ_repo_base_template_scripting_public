@@ -55,6 +55,51 @@ impl ManagedClosesBlock {
         }
     }
 
+    pub(crate) fn synchronize(&self, body: &str) -> Result<String, String> {
+        let start_count = body.matches(AUTO_CLOSES_START).count();
+        let end_count = body.matches(AUTO_CLOSES_END).count();
+
+        if start_count != end_count || start_count > 1 {
+            return Err("Invalid automatic closure block boundaries.".to_string());
+        }
+
+        if !self.is_empty() {
+            return self.apply_to(body);
+        }
+
+        if start_count == 0 {
+            return Ok(body.to_string());
+        }
+
+        let start = body
+            .find(AUTO_CLOSES_START)
+            .ok_or_else(|| "Missing automatic closure block start.".to_string())?;
+
+        let end = body
+            .find(AUTO_CLOSES_END)
+            .ok_or_else(|| "Missing automatic closure block end.".to_string())?;
+
+        if end < start {
+            return Err("Invalid automatic closure block order.".to_string());
+        }
+
+        let end = end + AUTO_CLOSES_END.len();
+
+        let previous = body[..start].trim_end_matches(['\r', '\n']);
+        let following = body[end..].trim_start_matches(['\r', '\n']);
+
+        match (previous.is_empty(), following.is_empty()) {
+            (true, true) => Ok(String::new()),
+            (true, false) => Ok(following.to_string()),
+            (false, true) => Ok(previous.to_string()),
+            (false, false) => {
+                let newline = if body.contains("\r\n") { "\r\n" } else { "\n" };
+
+                Ok(format!("{previous}{newline}{newline}{following}"))
+            }
+        }
+    }
+
     fn render(&self) -> String {
         let lines = self
             .issues

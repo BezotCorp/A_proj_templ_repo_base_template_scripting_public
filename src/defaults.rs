@@ -59,6 +59,21 @@ pub(crate) const DONE_IN_DEV_STATUS_HELP: &str = "Usage: automation done-in-dev-
          Reads the repository automation scan before planning forge actions.";
 
 pub(crate) const REOPEN_ON_DEV: &str = "reopen-on-dev";
+pub(crate) const RECONCILE_ISSUE: &str = "reconcile-issue";
+pub(crate) const FLAG_ISSUE_EVENT: &str = "--issue-event";
+pub(crate) const FLAG_CHANGED_LABEL: &str = "--changed-label";
+pub(crate) const RECONCILE_ISSUE_HELP: &str = "Usage: automation reconcile-issue --issue <number> --issue-event <event> [--changed-label <label>] [--repo <owner/repo>] [--worktree <path>] [--label <label>]\n\
+         \n\
+         Supported events: closed, assigned, unassigned, labeled, unlabeled.\n\
+         Refresh repository data and reconcile affected issue and pull request state.";
+
+pub(crate) const RECONCILE_PULL_REQUEST: &str = "reconcile-pr";
+pub(crate) const RECONCILE_PULL_REQUEST_HELP: &str = "Usage: automation reconcile-pr --pr <number> [--repo <owner/repo>] [--worktree <path>] [--label <label>] [--full]\n\
+         \n\
+         Collect repository data, resolve directives and reconcile the pull request.\n\
+         Publish eligible description and issue mutations through a shared action plan.\n\
+         Refresh the repository scan after mutations.";
+
 pub(crate) const SCAN: &str = "scan";
 pub(crate) const IDENTITY_LINK: &str = "identity-link";
 pub(crate) const AUTO_ADD_CLOSES: &str = "auto-add-closes";

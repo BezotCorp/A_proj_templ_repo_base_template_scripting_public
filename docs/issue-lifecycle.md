@@ -83,3 +83,18 @@ A missing referenced issue prevents application of the action plan.
 The planner avoids scheduling operations already satisfied by the scanned
 state. Forge writes are executed sequentially and are not transactional.
 After a partial failure, refresh the scan before retrying.
+
+## Repository orchestration
+
+See [Repository orchestration](repository-orchestration.md) for event
+dispatch, reconciliation, configuration and failure recovery.
+
+## Issue event reconciliation
+
+Issue closure, assignment changes and required information label changes
+are handled by `reconcile-issue`.
+
+The `issue-required-missing` label prevents the addition of the
+development completion label.
+
+See [Repository orchestration](repository-orchestration.md).

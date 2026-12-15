@@ -163,3 +163,8 @@ Development status labels and issue reopening use the shared action plan.
 
 See [Issue lifecycle](issue-lifecycle.md) for command usage, directive
 resolution and state transitions.
+
+## Repository orchestration
+
+See [Repository orchestration](repository-orchestration.md) for event
+dispatch, reconciliation, configuration and failure recovery.

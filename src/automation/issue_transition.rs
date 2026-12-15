@@ -18,6 +18,18 @@ impl IssueTransition {
         }
     }
 
+    pub(crate) fn development_status(
+        is_open: bool,
+        has_label: bool,
+        required_information_missing: bool,
+    ) -> Self {
+        if required_information_missing {
+            return Self::Unchanged;
+        }
+
+        Self::merged(is_open, has_label)
+    }
+
     pub(crate) fn closed(is_open: bool, has_label: bool) -> Self {
         if !is_open && has_label {
             Self::RemoveDone

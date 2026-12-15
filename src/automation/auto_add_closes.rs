@@ -38,20 +38,10 @@ impl<'a> Command for AutoAddCloses<'a> {
             return Ok(());
         }
 
-        if pr.part_of_refs().is_empty() {
-            println!("PR #{pr_number}: no Part of refs detected; nothing to enrich.");
-            return Ok(());
-        }
-
         let block = ManagedClosesBlock::for_pull_request(pr, |number| scan_cache.issue(number));
-        if block.is_empty() {
-            println!(
-                "PR #{pr_number}: no qualifying single-assignee issue found; nothing to enrich."
-            );
-            return Ok(());
-        }
 
-        let updated = block.apply_to(pr.body())?;
+        let updated = block.synchronize(pr.body())?;
+
         let mut plan = ActionPlan::new();
 
         plan.update_pull_request_body(pr_number, pr.body(), &updated);

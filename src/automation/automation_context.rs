@@ -12,8 +12,17 @@ pub(crate) struct AutomationContext {
 
 impl AutomationContext {
     pub(crate) fn new(args: &CommandArgs) -> Result<Self, String> {
-        let item_number = args.resolve_item_number()?;
         let cache = ScanLoader::load(args)?;
+
+        Self::collected(args, cache)
+    }
+
+    pub(crate) fn collected(args: &CommandArgs, cache: ScanData) -> Result<Self, String> {
+        let item_number = args.resolve_item_number()?;
+
+        if item_number == 0 {
+            return Err("Pull request number must be positive.".to_string());
+        }
 
         Ok(Self { cache, item_number })
     }

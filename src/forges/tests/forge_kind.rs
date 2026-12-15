@@ -7,19 +7,14 @@ fn url(raw: &str) -> BaseUrl {
 }
 
 #[test]
-fn parse_defaults_to_github() {
-    assert_eq!(ForgeKind::parse(None), Ok(ForgeKind::Github));
-}
-
-#[test]
 fn parse_reads_both_forges() {
-    assert_eq!(ForgeKind::parse(Some("github")), Ok(ForgeKind::Github));
-    assert_eq!(ForgeKind::parse(Some("gitea")), Ok(ForgeKind::Gitea));
+    assert_eq!(ForgeKind::parse("github"), Ok(ForgeKind::Github));
+    assert_eq!(ForgeKind::parse("gitea"), Ok(ForgeKind::Gitea));
 }
 
 #[test]
 fn parse_rejects_an_unknown_forge_and_lists_the_supported_ones() {
-    let error = ForgeKind::parse(Some("gitlab")).expect_err("unsupported forge");
+    let error = ForgeKind::parse("gitlab").expect_err("unsupported forge");
 
     assert!(error.contains("'gitlab'"));
     assert!(error.contains("github"));

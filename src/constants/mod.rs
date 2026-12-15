@@ -8,7 +8,6 @@ mod constants_labels;
 mod constants_paths;
 mod constants_scan;
 
-pub(crate) use self::constants_cargo::*;
 pub(crate) use self::constants_flags::*;
 pub(crate) use self::constants_forge::*;
 pub(crate) use self::constants_git::*;

@@ -43,6 +43,7 @@ impl<'a> CreatePullRequest<'a> {
 
     fn ensure_labels(
         &self,
+        config: &ForgeConfig,
         repo: &str,
         pull: &RawPullRequest,
         labels: &[&str],
@@ -51,7 +52,7 @@ impl<'a> CreatePullRequest<'a> {
 
         plan.ensure_issue_labels(pull.meta().number(), pull.meta().labels(), labels);
 
-        self.context.apply(repo, &plan)?;
+        self.context.apply_with_config(config, repo, &plan)?;
 
         Ok(())
     }
@@ -174,7 +175,7 @@ impl<'a> CreatePullRequest<'a> {
                     }
                 );
             } else {
-                self.context.apply(&repo, &plan)?;
+                self.context.apply_with_config(config, repo, &plan)?;
 
                 println!("Synchronized PR #{number} from '{head}' into '{base}'.");
             }
@@ -192,7 +193,7 @@ impl<'a> CreatePullRequest<'a> {
             allow_to_merge,
         )?;
 
-        let report = self.context.apply(&repo, &plan)?;
+        let report = self.context.apply_with_config(config, repo, &plan)?;
 
         let [number] = report.created_pull_requests() else {
             return Err("Expected exactly one created pull request identifier.".to_string());
@@ -221,7 +222,7 @@ impl<'a> CreatePullRequest<'a> {
             ));
         }
 
-        self.ensure_labels(&repo, &created, labels)?;
+        self.ensure_labels(config, repo, &created, labels)?;
 
         println!(
             "Created {} PR #{number} from '{head}' into '{base}'.",

@@ -1,14 +1,12 @@
-use std::env;
-use std::io::{self, IsTerminal, Write};
 use std::process::Command;
 
 use crate::automation::{BranchPolicy, PullRequestContext};
 use crate::cli::CommandArgs;
 use crate::constants::{
-    ENV_FORGE, ENV_FORGE_URL, FLAG_EXPECTED_HEAD, FLAG_FORGE, FLAG_FORGE_URL, FLAG_GH_BASE,
-    FLAG_GH_HEAD, FLAG_GH_REPO, FLAG_GH_TITLE, FLAG_REMOTE, GIT_COMMAND,
+    FLAG_EXPECTED_HEAD, FLAG_GH_BASE, FLAG_GH_HEAD, FLAG_GH_REPO, FLAG_GH_TITLE, GIT_COMMAND,
 };
-use crate::forges::{ForgeConfig, ForgeKind, ForgeRuntime, RemoteCandidate};
+use crate::forges::{ForgeConfigResolver, ForgeRuntime};
+use crate::format::BaseUrl;
 use crate::storage::BranchName;
 
 pub(crate) struct PullRequestContextResolver<'a> {
@@ -22,86 +20,30 @@ impl<'a> PullRequestContextResolver<'a> {
 
     pub(crate) fn resolve(&self) -> Result<Option<PullRequestContext>, String> {
         let runtime = ForgeRuntime::detect();
+        let (forge, remote) = ForgeConfigResolver::new(self.args).resolve_target(runtime, true)?;
 
-        let explicit_kind = self
-            .setting(FLAG_FORGE, ENV_FORGE)
-            .map(|value| ForgeKind::parse(Some(&value)))
-            .transpose()?;
+        let runtime_url = runtime.server_url().or_else(|| {
+            runtime
+                .kind()
+                .and_then(|kind| kind.default_web_url())
+                .map(str::to_string)
+        });
 
-        let explicit_url = self.setting(FLAG_FORGE_URL, ENV_FORGE_URL);
-        let explicit_repository = self.optional(FLAG_GH_REPO);
-        let explicit_head = self.optional(FLAG_GH_HEAD);
+        let target_is_runtime = runtime.kind() == Some(forge.kind())
+            && runtime_url
+                .as_deref()
+                .and_then(|url| BaseUrl::parse(url).ok())
+                .is_some_and(|url| &url == forge.web_url());
 
-        let remote_needed = runtime == ForgeRuntime::Local
-            && (explicit_kind.is_none()
-                || explicit_repository.is_none()
-                || (explicit_url.is_none() && explicit_kind != Some(ForgeKind::Github)));
-
-        let remote = if remote_needed {
-            Some(self.resolve_remote()?)
+        let runtime_repository = if target_is_runtime {
+            runtime.repository()
         } else {
             None
         };
 
-        let kind = match explicit_kind {
-            Some(kind) => kind,
-            None => match runtime.kind() {
-                Some(kind) => kind,
-                None => match remote.as_ref().and_then(RemoteCandidate::kind_hint) {
-                    Some(kind) => kind,
-                    None => {
-                        let remote = remote
-                            .as_ref()
-                            .ok_or_else(|| "Cannot resolve the target forge.".to_string())?;
-
-                        self.prompt_forge_kind(remote)?
-                    }
-                },
-            },
-        };
-
-        let target_is_runtime = explicit_kind.is_none()
-            || runtime
-                .kind()
-                .is_some_and(|runtime_kind| runtime_kind == kind);
-
-        let web_url = match explicit_url {
-            Some(url) => url,
-            None if runtime != ForgeRuntime::Local && target_is_runtime => runtime
-                .server_url()
-                .or_else(|| kind.default_web_url().map(str::to_string))
-                .ok_or_else(|| {
-                    format!(
-                        "Cannot resolve the {} instance URL from the workflow runtime.",
-                        kind.label()
-                    )
-                })?,
-            None if runtime == ForgeRuntime::Local => {
-                match remote.as_ref().and_then(RemoteCandidate::web_url) {
-                    Some(url) => url.to_string(),
-                    None if kind == ForgeKind::Github => kind
-                        .default_web_url()
-                        .expect("GitHub has a default instance")
-                        .to_string(),
-                    None => {
-                        let remote = remote.as_ref().ok_or_else(|| {
-                            "Cannot resolve the local forge instance.".to_string()
-                        })?;
-
-                        self.prompt_forge_url(remote)?
-                    }
-                }
-            }
-            None => kind.default_web_url().map(str::to_string).ok_or_else(|| {
-                format!(
-                    "Cross-forge targeting of {} requires --forge-url.",
-                    kind.label()
-                )
-            })?,
-        };
-
-        let repository = explicit_repository
-            .or_else(|| runtime.repository())
+        let repository = self
+            .optional(FLAG_GH_REPO)
+            .or_else(|| runtime_repository.clone())
             .or_else(|| {
                 remote
                     .as_ref()
@@ -109,11 +51,23 @@ impl<'a> PullRequestContextResolver<'a> {
             })
             .ok_or_else(|| "Cannot resolve the target repository. Use --repo.".to_string())?;
 
-        let head = match explicit_head {
+        let target_is_runtime_repository =
+            target_is_runtime && runtime_repository.as_deref() == Some(repository.as_str());
+
+        let runtime_head = if target_is_runtime_repository {
+            runtime.source_branch()
+        } else {
+            None
+        };
+
+        let head = match self.optional(FLAG_GH_HEAD) {
             Some(head) => head,
-            None => match runtime.source_branch() {
+
+            None => match runtime_head.clone() {
                 Some(head) => head,
+
                 None if runtime == ForgeRuntime::Local => self.current_branch()?,
+
                 None => {
                     return Err(
                         "Cannot resolve the source branch from the workflow event. Use --head."
@@ -127,6 +81,7 @@ impl<'a> PullRequestContextResolver<'a> {
 
         let base = match self.optional(FLAG_GH_BASE) {
             Some(base) => base,
+
             None => {
                 let Some(base) = BranchPolicy::pull_request_target(&head)? else {
                     return Ok(None);
@@ -147,13 +102,13 @@ impl<'a> PullRequestContextResolver<'a> {
             None => BranchPolicy::pull_request_title(&head)?,
         };
 
-        let expected_head = match self.optional(FLAG_EXPECTED_HEAD) {
-            Some(value) => Some(value),
-            None if target_is_runtime => runtime.expected_head(),
-            None => None,
-        };
-
-        let forge = ForgeConfig::from_target(kind, &web_url)?;
+        let expected_head = self.optional(FLAG_EXPECTED_HEAD).or_else(|| {
+            if target_is_runtime_repository && runtime_head.as_deref() == Some(head.as_str()) {
+                runtime.expected_head()
+            } else {
+                None
+            }
+        });
 
         Ok(Some(PullRequestContext::new(
             forge,
@@ -163,115 +118,6 @@ impl<'a> PullRequestContextResolver<'a> {
             title,
             expected_head,
         )))
-    }
-
-    fn resolve_remote(&self) -> Result<RemoteCandidate, String> {
-        let candidates = RemoteCandidate::discover()?;
-
-        if candidates.is_empty() {
-            return Err(
-                "No Git fetch remote is available. Use --forge, --forge-url and --repo."
-                    .to_string(),
-            );
-        }
-
-        if let Some(name) = self.optional(FLAG_REMOTE) {
-            return candidates
-                .into_iter()
-                .find(|candidate| candidate.name() == name)
-                .ok_or_else(|| format!("Git remote '{name}' does not exist."));
-        }
-
-        if candidates.len() == 1 {
-            return candidates
-                .into_iter()
-                .next()
-                .ok_or_else(|| "No Git remote candidate found.".to_string());
-        }
-
-        if !Self::interactive() {
-            let names = candidates
-                .iter()
-                .map(RemoteCandidate::name)
-                .collect::<Vec<_>>()
-                .join(", ");
-
-            return Err(format!(
-                "Multiple Git remotes are available ({names}). Use --remote <name>."
-            ));
-        }
-
-        eprintln!("Multiple Git remotes are available:");
-        eprintln!();
-
-        for (index, candidate) in candidates.iter().enumerate() {
-            eprintln!("  {}) {}", index + 1, candidate.display());
-        }
-
-        eprintln!();
-
-        let index = Self::choice("Select the forge remote", candidates.len())?;
-
-        candidates
-            .into_iter()
-            .nth(index)
-            .ok_or_else(|| "Invalid Git remote selection.".to_string())
-    }
-
-    fn prompt_forge_kind(&self, remote: &RemoteCandidate) -> Result<ForgeKind, String> {
-        if !Self::interactive() {
-            return Err(format!(
-                "Cannot identify whether remote '{}' on '{}' is GitHub or Gitea. Use --forge github|gitea.",
-                remote.name(),
-                remote.host(),
-            ));
-        }
-
-        eprintln!(
-            "Remote '{}' uses an unknown forge host '{}'.",
-            remote.name(),
-            remote.host(),
-        );
-        eprintln!();
-        eprintln!("  1) GitHub");
-        eprintln!("  2) Gitea");
-        eprintln!();
-
-        match Self::choice("Select the forge provider", 2)? {
-            0 => Ok(ForgeKind::Github),
-            1 => Ok(ForgeKind::Gitea),
-            _ => Err("Invalid forge selection.".to_string()),
-        }
-    }
-
-    fn prompt_forge_url(&self, remote: &RemoteCandidate) -> Result<String, String> {
-        if !Self::interactive() {
-            return Err(format!(
-                "Cannot derive the web URL for remote '{}'. Use --forge-url.",
-                remote.name(),
-            ));
-        }
-
-        let suggested = format!("https://{}", remote.host());
-
-        eprint!("Forge URL [{suggested}]: ");
-        io::stderr()
-            .flush()
-            .map_err(|error| format!("Failed to flush terminal prompt: {error}"))?;
-
-        let mut input = String::new();
-
-        io::stdin()
-            .read_line(&mut input)
-            .map_err(|error| format!("Failed to read terminal input: {error}"))?;
-
-        let input = input.trim();
-
-        if input.is_empty() {
-            Ok(suggested)
-        } else {
-            Ok(input.to_string())
-        }
     }
 
     fn current_branch(&self) -> Result<String, String> {
@@ -308,45 +154,5 @@ impl<'a> PullRequestContextResolver<'a> {
             .ok()
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty() && !value.starts_with("--"))
-    }
-
-    fn setting(&self, flag: &str, variable: &str) -> Option<String> {
-        self.optional(flag).or_else(|| {
-            env::var(variable)
-                .ok()
-                .map(|value| value.trim().to_string())
-                .filter(|value| !value.is_empty())
-        })
-    }
-
-    fn choice(prompt: &str, count: usize) -> Result<usize, String> {
-        loop {
-            eprint!("{prompt} [1-{count}]: ");
-
-            io::stderr()
-                .flush()
-                .map_err(|error| format!("Failed to flush terminal prompt: {error}"))?;
-
-            let mut input = String::new();
-
-            io::stdin()
-                .read_line(&mut input)
-                .map_err(|error| format!("Failed to read terminal input: {error}"))?;
-
-            let Ok(value) = input.trim().parse::<usize>() else {
-                eprintln!("Enter a number between 1 and {count}.");
-                continue;
-            };
-
-            if (1..=count).contains(&value) {
-                return Ok(value - 1);
-            }
-
-            eprintln!("Enter a number between 1 and {count}.");
-        }
-    }
-
-    fn interactive() -> bool {
-        io::stdin().is_terminal() && io::stderr().is_terminal()
     }
 }

@@ -30,6 +30,20 @@ impl CommandContext {
         }
 
         let config = ForgeConfig::from_args(&self.args)?;
+
+        self.apply_with_config(&config, repo, plan)
+    }
+
+    pub(crate) fn apply_with_config(
+        &self,
+        config: &ForgeConfig,
+        repo: &str,
+        plan: &ActionPlan,
+    ) -> Result<ActionReport, String> {
+        if plan.is_empty() {
+            return Ok(ActionReport::default());
+        }
+
         let executor = config.action_executor()?;
 
         plan.apply(executor.as_ref(), repo)

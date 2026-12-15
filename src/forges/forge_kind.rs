@@ -14,12 +14,11 @@ pub(crate) enum ForgeKind {
 }
 
 impl ForgeKind {
-    /// Parse the `--forge` value; an absent value defaults to GitHub.
-    pub(crate) fn parse(name: Option<&str>) -> Result<Self, String> {
+    pub(crate) fn parse(name: &str) -> Result<Self, String> {
         match name {
-            None | Some(FORGE_GITHUB) => Ok(Self::Github),
-            Some(FORGE_GITEA) => Ok(Self::Gitea),
-            Some(other) => Err(format!(
+            FORGE_GITHUB => Ok(Self::Github),
+            FORGE_GITEA => Ok(Self::Gitea),
+            other => Err(format!(
                 "Unknown forge '{other}'. Supported forges: {FORGE_GITHUB}, {FORGE_GITEA}."
             )),
         }

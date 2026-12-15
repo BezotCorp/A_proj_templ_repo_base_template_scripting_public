@@ -101,9 +101,10 @@ pub(crate) const REPO_SCANNER_HELP: &str = "Usage: automation scan [--repo <owne
            --strict-identities   Never create identities: fail if an account is unknown\n\
                                  (use during forge migrations)\n\
          \n\
-         Forge selection (flag, then environment variable, default github):\n\
-           --forge / AUTOMATION_FORGE         github | gitea\n\
-           --forge-url / AUTOMATION_FORGE_URL instance URL (required for gitea)\n\
+         Forge selection:\n\
+           --forge / AUTOMATION_FORGE         explicit github | gitea override\n\
+           --forge-url / AUTOMATION_FORGE_URL explicit instance URL override\n\
+           otherwise the workflow runtime or local Git remote is detected automatically\n\
          \n\
          Environment variables:\n\
            AUTOMATION_FORGE_TOKEN   Token for the forge (or APP_GH_TOKEN / GITEA_TOKEN)\n\

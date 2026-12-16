@@ -1,5 +1,6 @@
 use crate::actions::ActionPlan;
-use crate::automation::{Command, CommandContext};
+use crate::automation::CommandContext;
+use crate::commands::Command;
 use crate::defaults::{FLAG_HIERARCHY_PREVIEW, RECONCILE_MILESTONES_HELP};
 use crate::forges::ForgeConfig;
 

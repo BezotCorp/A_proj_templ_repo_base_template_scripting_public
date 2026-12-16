@@ -1,6 +1,6 @@
 use crate::forges::RepoPath;
 use crate::format::BaseUrl;
-use crate::storage::GitRemote;
+use crate::git::GitRemote;
 
 /// Where a forge instance lives and the token that opens it: what both forges need,
 /// besides their HTTP transport, to hand out Git access to a repository.

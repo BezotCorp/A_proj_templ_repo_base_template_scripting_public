@@ -1,4 +1,5 @@
-use crate::automation::{Command, CommandContext, HierarchyOrchestrator, RepoScanner};
+use crate::automation::{CommandContext, HierarchyOrchestrator, RepoScanner};
+use crate::commands::Command;
 use crate::defaults::{FLAG_HIERARCHY_PREVIEW, RESUME_HIERARCHY_HELP};
 
 pub(crate) struct ResumeHierarchy<'a> {

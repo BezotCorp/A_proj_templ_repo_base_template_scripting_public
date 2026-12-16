@@ -1,5 +1,6 @@
 use crate::actions::ActionPlan;
-use crate::automation::{AutomationContext, Command, CommandContext};
+use crate::automation::{AutomationContext, CommandContext};
+use crate::commands::Command;
 use crate::defaults::{DIRECTIVE_CONFLICT_GUARD_EVALUATED, DIRECTIVE_CONFLICT_GUARD_HELP};
 use crate::directives::DirectiveReport;
 

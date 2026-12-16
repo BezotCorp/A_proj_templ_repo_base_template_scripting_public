@@ -1,7 +1,7 @@
 use crate::actions::{ActionPlan, ActionReport};
-use crate::cli::CommandArgs;
-use crate::commands::GitCli;
+use crate::commands::CommandArgs;
 use crate::forges::ForgeConfig;
+use crate::git::GitCli;
 
 pub(crate) struct CommandContext {
     args: CommandArgs,

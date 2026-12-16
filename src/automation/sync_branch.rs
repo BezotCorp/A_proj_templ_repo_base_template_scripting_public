@@ -1,7 +1,9 @@
-use crate::automation::{Command, CommandContext, SyncBranches};
+use crate::automation::{CommandContext, SyncBranches};
+use crate::commands::Command;
 use crate::defaults::SYNC_BRANCH_HELP;
 use crate::forges::ForgeConfig;
-use crate::storage::{BranchSyncOutcome, GitStore};
+use crate::git::GitStore;
+use crate::storage::BranchSyncOutcome;
 
 pub(crate) struct SyncBranch<'a> {
     context: &'a CommandContext,

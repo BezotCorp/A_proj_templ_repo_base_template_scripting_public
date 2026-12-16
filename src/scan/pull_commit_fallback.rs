@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
 
 use crate::forges::{Forge, RawCommit, RawPullCommits, RawPullRequest};
-use crate::storage::GitStore;
+use crate::git::GitStore;
 
 /// Completes pull request commit listings when the forge cannot provide
 /// the entire list through its dedicated pull request endpoint.

@@ -3,8 +3,8 @@ use std::ops::ControlFlow;
 use crate::forges::{
     ForgeError, PullScope, RawCommit, RawIssue, RawPullCommits, RawPullRequest, RepoInfo,
 };
+use crate::git::GitRemote;
 use crate::identity::{ExternalUserId, ProviderKey};
-use crate::storage::GitRemote;
 
 /// Operations the collection logic needs from a forge.
 ///

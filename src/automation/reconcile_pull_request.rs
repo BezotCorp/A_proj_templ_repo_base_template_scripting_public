@@ -1,8 +1,9 @@
 use crate::actions::ActionPlan;
 use crate::automation::{
-    AutomationContext, BodyContract, BranchPolicy, Command, CommandContext, IssueLifecycle,
+    AutomationContext, BodyContract, BranchPolicy, CommandContext, IssueLifecycle,
     ReconciliationMode, RepoScanner,
 };
+use crate::commands::Command;
 use crate::defaults::{
     DEFAULT_BRANCH, FLAG_RECOVER_CLOSURES, FLAG_RECOVER_DIRECTIVES, RECONCILE_PULL_REQUEST_HELP,
 };

@@ -1,5 +1,6 @@
 use crate::actions::ActionPlan;
-use crate::automation::{Command, CommandContext, PullRequestContextResolver, PullRequestMatch};
+use crate::automation::{CommandContext, PullRequestContextResolver, PullRequestMatch};
+use crate::commands::Command;
 use crate::constants::{FLAG_ALLOW_TO_MERGE, FLAG_GH_HEAD};
 use crate::defaults::{
     AUTOMATED_PULL_REQUEST_LABEL, CREATE_PULL_REQUEST_HELP, PULL_REQUEST_BOOTSTRAP_BODY,

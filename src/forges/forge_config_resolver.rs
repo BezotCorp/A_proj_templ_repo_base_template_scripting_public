@@ -1,7 +1,7 @@
 use std::env;
 use std::io::{self, IsTerminal, Write};
 
-use crate::cli::CommandArgs;
+use crate::commands::CommandArgs;
 use crate::constants::{
     ENV_FORGE, ENV_FORGE_URL, FLAG_FORGE, FLAG_FORGE_URL, FLAG_GH_REPO, FLAG_REMOTE,
 };

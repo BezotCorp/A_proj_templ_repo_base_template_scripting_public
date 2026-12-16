@@ -1,4 +1,5 @@
-use crate::automation::{Command, CommandContext, IssueLifecycle};
+use crate::automation::{CommandContext, IssueLifecycle};
+use crate::commands::Command;
 use crate::constants::FLAG_GH_MODE;
 use crate::defaults::{DONE_IN_DEV_STATUS_HELP, ON_DEV_MERGE, ON_ISSUE_CLOSED};
 

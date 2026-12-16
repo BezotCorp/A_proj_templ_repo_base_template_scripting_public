@@ -1,4 +1,5 @@
-use crate::automation::{BranchPolicy, Command, CommandContext};
+use crate::automation::{BranchPolicy, CommandContext};
+use crate::commands::Command;
 use crate::constants::FLAG_HEAD_REF;
 use crate::defaults::VALIDATE_MAIN_PR_SOURCE_HELP;
 

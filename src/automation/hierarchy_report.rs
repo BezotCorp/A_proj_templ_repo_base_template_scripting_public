@@ -1,6 +1,5 @@
-use crate::automation::{
-    Command, CommandContext, IssueHierarchy, MilestoneProgress, NativeRelationships,
-};
+use crate::automation::{CommandContext, IssueHierarchy, MilestoneProgress, NativeRelationships};
+use crate::commands::Command;
 use crate::defaults::{FLAG_NATIVE_HIERARCHY, HIERARCHY_HELP};
 use crate::forges::ForgeConfig;
 use crate::scan::ScanLoader;

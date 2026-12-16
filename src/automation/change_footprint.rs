@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::automation::{ChangeCategory, ChangeStatistics};
-use crate::commands::GitFileChange;
 use crate::defaults::CHANGE_FOOTPRINT_LIMIT;
+use crate::git::GitFileChange;
 
 #[derive(Default)]
 pub(crate) struct ChangeFootprint {

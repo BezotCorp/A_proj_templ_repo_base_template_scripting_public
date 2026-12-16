@@ -1,14 +1,16 @@
-use crate::automation::{Command, CommandContext};
+use crate::automation::CommandContext;
 use crate::automation::{IssueEvent, PendingHierarchy};
+use crate::commands::Command;
 use crate::constants::{
     FLAG_FULL, FLAG_STRICT_IDENTITIES, MAX_PUBLISH_ATTEMPTS, SCAN_COMMIT_MESSAGE, SCAN_PATHS,
 };
 use crate::defaults::{AUTOMATION_BRANCH, REPO_SCANNER_HELP};
 use crate::forges::ForgeConfig;
 use crate::format::Timestamp;
+use crate::git::GitStore;
 use crate::identity::{IdentityResolver, IdentityStore, ResolutionMode};
 use crate::scan::{Collector, Consolidator, RelationshipInventory, ScanData};
-use crate::storage::{GitStore, PublishOutcome};
+use crate::storage::PublishOutcome;
 
 pub(crate) struct RepoScanner<'a> {
     context: &'a CommandContext,

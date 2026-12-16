@@ -264,6 +264,7 @@ jobs:
                 "$binary" automation reconcile-pr \
                   "${common[@]}" \
                   --pr "$PR_NUMBER" \
+                  --worktree "$GITHUB_WORKSPACE" \
                   "${label[@]}" \
                   "${recovery[@]}" "${hierarchy[@]}"
               fi
@@ -313,6 +314,7 @@ jobs:
                   "$binary" automation reconcile-pr \
                     "${common[@]}" \
                     --pr "$MANUAL_PR" \
+                    --worktree "$GITHUB_WORKSPACE" \
                     --recover-directives \
                     --recover-closures \
                     "${label[@]}" "${hierarchy[@]}"

@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use crate::constants::{
     IDENTITY_SCHEMA_VERSION, PATH_IDENTITY_GITEA, PATH_IDENTITY_GITHUB, PATH_IDENTITY_USERS,
 };
-use crate::identity::GiteaFile;
-use crate::identity::GithubFile;
+use crate::forges::GiteaFile;
+use crate::forges::GithubFile;
 use crate::identity::UsersFile;
 use crate::identity::{ExternalAccount, InternalUserId, LinkOutcome, ProviderKey};
 

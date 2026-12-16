@@ -20,6 +20,5 @@ pub(crate) const GITHUB_OUTPUT_PR_NUMBER: &str = "pr_number";
 pub(crate) const GITHUB_OUTPUT_BASE_REF: &str = "base_ref";
 pub(crate) const GITHUB_OUTPUT_HEAD_REF: &str = "head_ref";
 pub(crate) const GITHUB_API_USER_AGENT: &str = "repo-base-template-scripting";
-pub(crate) const GITHUB_SCANNER_USER_AGENT: &str = "github-scanner";
 pub(crate) const GITHUB_ENV_AUTOMATION_BOT_ID: &str = "AUTOMATION_GITHUB_BOT_ID";
 pub(crate) const GITHUB_ENV_EVENT_PATH: &str = "GITHUB_EVENT_PATH";

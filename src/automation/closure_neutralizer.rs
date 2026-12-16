@@ -1,5 +1,6 @@
 use crate::actions::ActionPlan;
-use crate::automation::{AutomationContext, Command, CommandContext};
+use crate::automation::{AutomationContext, CommandContext};
+use crate::commands::Command;
 use crate::constants::{FLAG_GH_CURRENT_BODY, FLAG_GH_PREVIOUS_BODY, GITHUB_OUTPUT_SKIP};
 use crate::defaults::{
     CLOSURE_NEUTRALIZER, CLOSURE_NEUTRALIZER_HELP, CLOSURE_NEUTRALIZER_REEVALUATE,

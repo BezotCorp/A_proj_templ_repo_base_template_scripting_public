@@ -1,6 +1,6 @@
 use std::process::Command;
 
-use crate::commands::GitFileChange;
+use crate::git::GitFileChange;
 use crate::records::CommitRecord;
 
 use crate::constants::{GIT_COMMAND, GIT_WORKTREE_ARG};

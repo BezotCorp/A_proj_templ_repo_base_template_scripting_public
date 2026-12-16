@@ -1,6 +1,6 @@
 use crate::actions::ActionPlan;
-use crate::automation::Command;
 use crate::automation::CommandContext;
+use crate::commands::Command;
 use crate::defaults::AUTO_ADD_CLOSES_HELP;
 use crate::directives::ManagedClosesBlock;
 use crate::scan::ScanLoader;

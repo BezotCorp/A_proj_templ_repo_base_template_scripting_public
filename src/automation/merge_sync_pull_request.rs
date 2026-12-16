@@ -1,7 +1,8 @@
 use std::env;
 
 use crate::actions::ActionPlan;
-use crate::automation::{Command, CommandContext, SyncBranches, SyncMergePolicy};
+use crate::automation::{CommandContext, SyncBranches, SyncMergePolicy};
+use crate::commands::Command;
 use crate::constants::{FLAG_GH_PR, FLAG_PR_NUMBER};
 use crate::defaults::{
     AUTOMATED_PULL_REQUEST_LABEL, MERGE_SYNC_PULL_REQUEST_HELP, SYNC_AUTOMATION_LABEL,

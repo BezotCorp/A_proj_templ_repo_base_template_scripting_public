@@ -1,4 +1,4 @@
-use crate::cli::CommandArgs;
+use crate::commands::CommandArgs;
 use crate::constants::PATH_PRS;
 use crate::defaults::PREFIX_ISSUE_AND_PR;
 use crate::records::IssueRecord;

@@ -1,6 +1,7 @@
 use std::{env, fs};
 
-use crate::automation::{Command, CommandContext, WorkflowPullRequest};
+use crate::automation::{CommandContext, WorkflowPullRequest};
+use crate::commands::Command;
 use crate::constants::{FLAG_EVENT_PATH, GITHUB_ENV_EVENT_PATH, GITHUB_OUTPUT_PR_NUMBER};
 use crate::defaults::RESOLVE_WORKFLOW_RUN_PR_HELP;
 use crate::forges::GithubOutput;

@@ -1,4 +1,4 @@
-use crate::commands::GitFileChange;
+use crate::git::GitFileChange;
 
 #[derive(Default)]
 pub(crate) struct ChangeStatistics {

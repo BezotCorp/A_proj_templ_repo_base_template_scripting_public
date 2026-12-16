@@ -9,6 +9,7 @@ mod defaults;
 mod directives;
 mod forges;
 mod format;
+mod git;
 mod identity;
 mod records;
 mod regex;
@@ -20,7 +21,7 @@ mod test_support;
 use std::{env, process};
 
 use crate::cli::AutomationCli;
-use crate::cli::CommandArgs;
+use crate::commands::CommandArgs;
 use crate::constants::{FLAG_HELP, FLAG_HELP_SHORT};
 use crate::defaults::{AUTOMATION, HELP};
 

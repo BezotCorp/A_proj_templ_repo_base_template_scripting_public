@@ -1,5 +1,6 @@
 use crate::actions::ActionPlan;
-use crate::automation::{Command, CommandContext, ParentLinkPlanner, RepoScanner};
+use crate::automation::{CommandContext, ParentLinkPlanner, RepoScanner};
+use crate::commands::Command;
 use crate::defaults::SYNC_ISSUE_PARENT_HELP;
 use crate::forges::ForgeConfig;
 

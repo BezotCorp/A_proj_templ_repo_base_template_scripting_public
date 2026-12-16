@@ -1,7 +1,7 @@
 use crate::automation::{
-    Command, CommandContext, MergeSyncPullRequest, SyncBranch, SyncBranches, SyncOutput,
-    SyncPullRequest,
+    CommandContext, MergeSyncPullRequest, SyncBranch, SyncBranches, SyncOutput, SyncPullRequest,
 };
+use crate::commands::Command;
 use crate::defaults::SYNC_HELP;
 use crate::storage::BranchSyncOutcome;
 

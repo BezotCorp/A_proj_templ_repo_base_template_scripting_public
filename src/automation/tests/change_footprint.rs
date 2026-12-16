@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::automation::ChangeFootprint;
-use crate::commands::GitFileChange;
 use crate::defaults::CHANGE_FOOTPRINT_LIMIT;
+use crate::git::GitFileChange;
 
 #[test]
 fn empty_changes_have_no_rendered_footprint() {

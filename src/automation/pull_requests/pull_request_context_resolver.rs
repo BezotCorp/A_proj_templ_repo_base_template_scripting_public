@@ -1,7 +1,7 @@
 use std::process::Command;
 
 use crate::automation::{BranchPolicy, PullRequestContext};
-use crate::cli::CommandArgs;
+use crate::commands::CommandArgs;
 use crate::constants::{
     FLAG_EXPECTED_HEAD, FLAG_GH_BASE, FLAG_GH_HEAD, FLAG_GH_REPO, FLAG_GH_TITLE, GIT_COMMAND,
 };

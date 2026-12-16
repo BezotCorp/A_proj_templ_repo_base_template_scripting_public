@@ -1,25 +1,19 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::git::{GitCli, GitObjectReader};
 use crate::records::CommitRecord;
-use crate::storage::GitStore;
 
 pub(crate) struct BreakingScopeResolver<'a> {
-    store: Option<&'a GitStore>,
+    git: &'a GitCli,
+    worktree: &'a str,
     manifests: BTreeMap<(String, String), Option<String>>,
 }
 
 impl<'a> BreakingScopeResolver<'a> {
-    pub(crate) fn new(store: &'a GitStore) -> Self {
+    pub(crate) fn new(git: &'a GitCli, worktree: &'a str) -> Self {
         Self {
-            store: Some(store),
-            manifests: BTreeMap::new(),
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn unavailable() -> Self {
-        Self {
-            store: None,
+            git,
+            worktree,
             manifests: BTreeMap::new(),
         }
     }
@@ -31,11 +25,7 @@ impl<'a> BreakingScopeResolver<'a> {
             return (scopes, false);
         }
 
-        let Some(store) = self.store else {
-            return (scopes, false);
-        };
-
-        let Ok(files) = store.commit_changed_files(commit.sha()) else {
+        let Ok(files) = self.git.commit_changed_files(self.worktree, commit.sha()) else {
             return (scopes, false);
         };
 
@@ -48,10 +38,14 @@ impl<'a> BreakingScopeResolver<'a> {
             .map(|file| file.rsplit_once('/').map_or("", |(parent, _)| parent))
             .collect::<BTreeSet<_>>();
 
+        let Ok(mut reader) = GitObjectReader::open(self.worktree) else {
+            return (scopes, false);
+        };
+
         let mut complete = true;
 
         for directory in directories {
-            match self.find_component(commit.sha(), directory) {
+            match self.find_component(&mut reader, commit.sha(), directory) {
                 Ok(Some(scope)) => {
                     scopes.insert(scope);
                 }
@@ -68,11 +62,18 @@ impl<'a> BreakingScopeResolver<'a> {
         head: &str,
         directories: &BTreeSet<String>,
     ) -> Result<BTreeMap<String, String>, String> {
-        self.resolve_directories(head, directories)
+        if directories.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+
+        let mut reader = GitObjectReader::open(self.worktree)?;
+
+        self.resolve_directories(&mut reader, head, directories)
     }
 
     fn resolve_directories(
         &mut self,
+        reader: &mut GitObjectReader,
         revision: &str,
         directories: &BTreeSet<String>,
     ) -> Result<BTreeMap<String, String>, String> {
@@ -83,7 +84,7 @@ impl<'a> BreakingScopeResolver<'a> {
                 continue;
             }
 
-            if let Some(component) = self.find_component(revision, directory)? {
+            if let Some(component) = self.find_component(reader, revision, directory)? {
                 components.insert(directory.clone(), component);
             }
         }
@@ -102,15 +103,19 @@ impl<'a> BreakingScopeResolver<'a> {
             return Ok((BTreeMap::new(), BTreeMap::new()));
         }
 
-        let previous = self.resolve_directories(base, previous_directories)?;
-        let current = self.resolve_directories(head, current_directories)?;
+        let mut reader = GitObjectReader::open(self.worktree)?;
+
+        let previous = self.resolve_directories(&mut reader, base, previous_directories)?;
+
+        let current = self.resolve_directories(&mut reader, head, current_directories)?;
 
         Ok((previous, current))
     }
 
     fn find_component(
         &mut self,
-        revision: &str,
+        reader: &mut GitObjectReader,
+        sha: &str,
         directory: &str,
     ) -> Result<Option<String>, String> {
         let mut current = directory;
@@ -123,7 +128,7 @@ impl<'a> BreakingScopeResolver<'a> {
                     format!("{current}/{manifest}")
                 };
 
-                if let Some(component) = self.component(revision, &path)? {
+                if let Some(component) = self.component(reader, sha, &path)? {
                     return Ok(Some(component));
                 }
             }
@@ -136,18 +141,19 @@ impl<'a> BreakingScopeResolver<'a> {
         }
     }
 
-    fn component(&mut self, revision: &str, path: &str) -> Result<Option<String>, String> {
-        let key = (revision.to_string(), path.to_string());
+    fn component(
+        &mut self,
+        reader: &mut GitObjectReader,
+        sha: &str,
+        path: &str,
+    ) -> Result<Option<String>, String> {
+        let key = (sha.to_string(), path.to_string());
 
         if let Some(component) = self.manifests.get(&key) {
             return Ok(component.clone());
         }
 
-        let store = self
-            .store
-            .ok_or_else(|| "Forge repository analysis is unavailable.".to_string())?;
-
-        let component = store.manifest(revision, path)?.and_then(|content| {
+        let component = reader.manifest(sha, path)?.and_then(|content| {
             if path.ends_with("Cargo.toml") {
                 Self::cargo_package_name(&content)
             } else {

@@ -1,4 +1,4 @@
-use crate::commands::GitFileChange;
+use crate::git::GitFileChange;
 
 #[test]
 fn empty_diff_has_no_changes() {

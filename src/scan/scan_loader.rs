@@ -1,9 +1,9 @@
-use crate::cli::CommandArgs;
+use crate::commands::CommandArgs;
 use crate::constants::SCAN_PATHS;
 use crate::defaults::AUTOMATION_BRANCH;
 use crate::forges::ForgeConfig;
+use crate::git::GitStore;
 use crate::scan::ScanData;
-use crate::storage::GitStore;
 
 pub(crate) struct ScanLoader;
 

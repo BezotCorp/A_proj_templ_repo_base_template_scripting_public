@@ -4,7 +4,6 @@ mod cascade_plan;
 mod cascade_transition;
 mod change_category;
 mod change_footprint;
-mod deleted_relationships;
 mod dependency_propagation;
 mod git_file_change;
 mod issue_event;

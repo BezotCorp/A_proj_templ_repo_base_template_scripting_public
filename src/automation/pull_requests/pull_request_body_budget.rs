@@ -1,5 +1,8 @@
 use crate::defaults::PR_BODY_MAX_BYTES;
 
+const OMITTED_MESSAGE: &str =
+    "- Detailed commit subjects omitted to preserve the description size limit.";
+
 pub(crate) struct PullRequestBodyBudget;
 
 impl PullRequestBodyBudget {
@@ -29,12 +32,9 @@ impl PullRequestBodyBudget {
             (key_changes, footprint),
             (key_changes, compact_footprint),
             (compact_changes.as_str(), compact_footprint),
+            (OMITTED_MESSAGE, compact_footprint),
             (
-                "- Detailed commit subjects omitted to preserve the description size limit.",
-                compact_footprint,
-            ),
-            (
-                "- Detailed commit subjects omitted to preserve the description size limit.",
+                OMITTED_MESSAGE,
                 "- Detailed file statistics omitted to preserve the description size limit.",
             ),
         ];
@@ -85,9 +85,7 @@ impl PullRequestBodyBudget {
         }
 
         lines.push(String::new());
-        lines.push(
-            "Detailed commit subjects omitted to preserve the description size limit.".to_string(),
-        );
+        lines.push(OMITTED_MESSAGE.to_string());
 
         lines.join("\n")
     }

@@ -1,8 +1,9 @@
 use crate::actions::ActionPlan;
 use crate::automation::{
-    CascadePlan, Command, CommandContext, IssueHierarchy, NativeRelationships,
-    ReconciliationExecutor, RepoScanner,
+    CascadePlan, CommandContext, IssueHierarchy, NativeRelationships, ReconciliationExecutor,
+    RepoScanner,
 };
+use crate::commands::Command;
 use crate::defaults::{FLAG_HIERARCHY_PREVIEW, RECONCILE_HIERARCHY_HELP};
 use crate::forges::ForgeConfig;
 

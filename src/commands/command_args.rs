@@ -2,8 +2,8 @@ use std::env;
 
 use crate::cli::CliError;
 use crate::constants::{
-    FLAG_GH_ISSUE, FLAG_GH_PR, FLAG_GH_REPO, FLAG_PR_NUMBER, GITHUB_ENV_GH_REPO,
-    GITHUB_ENV_REPOSITORY,
+    FLAG_GH_ISSUE, FLAG_GH_LABEL, FLAG_GH_PR, FLAG_GH_REPO, FLAG_PR_NUMBER, GITHUB_ENV_GH_REPO,
+    GITHUB_ENV_REPOSITORY, LABEL_DONE_IN_DEV,
 };
 use crate::defaults::{
     FLAG_REQUIRED, FLAG_VALUE_REQUIRED, INVALID_PR_NUMBER, MISSING_ISSUE_NUMBER, MISSING_PR_NUMBER,
@@ -39,12 +39,12 @@ impl CommandArgs {
     }
 
     pub(crate) fn resolve_development_label(&self) -> Result<String, String> {
-        if !self.has_flag(crate::constants::FLAG_GH_LABEL) {
-            return Ok(crate::constants::LABEL_DONE_IN_DEV.to_string());
+        if !self.has_flag(FLAG_GH_LABEL) {
+            return Ok(LABEL_DONE_IN_DEV.to_string());
         }
 
         let value = self
-            .extract_flag_value(crate::constants::FLAG_GH_LABEL)
+            .extract_flag_value(FLAG_GH_LABEL)
             .map_err(|_| "Missing value for --label.".to_string())?;
 
         let label = value.trim();

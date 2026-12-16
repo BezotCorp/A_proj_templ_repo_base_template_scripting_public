@@ -1,8 +1,9 @@
 use crate::actions::ActionPlan;
 use crate::automation::{
-    BodyContract, Command, CommandContext, IssueEvent, IssueLifecycle, ReconcilePullRequest,
+    BodyContract, CommandContext, IssueEvent, IssueLifecycle, ReconcilePullRequest,
     ReconciliationExecutor, ReconciliationMode, RepoScanner,
 };
+use crate::commands::Command;
 use crate::defaults::{FLAG_CHANGED_LABEL, FLAG_ISSUE_EVENT, RECONCILE_ISSUE_HELP};
 use crate::directives::{
     DirectiveReport, DirectiveSources, ManagedClosesBlock, NeutralizationPlan,

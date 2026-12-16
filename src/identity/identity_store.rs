@@ -7,8 +7,9 @@ use crate::constants::{
 };
 use crate::forges::RepoPath;
 use crate::format::BaseUrl;
+use crate::git::{GitRemote, GitStore};
 use crate::identity::IdentityRegistry;
-use crate::storage::{GitRemote, GitStore, PublishOutcome};
+use crate::storage::PublishOutcome;
 
 /// The identity registry as persisted in the central private data repository.
 pub(crate) struct IdentityStore {

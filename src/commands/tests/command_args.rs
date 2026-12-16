@@ -1,4 +1,4 @@
-use crate::cli::CommandArgs;
+use crate::commands::CommandArgs;
 
 fn args(values: &[&str]) -> CommandArgs {
     CommandArgs::new(values.iter().map(ToString::to_string).collect())

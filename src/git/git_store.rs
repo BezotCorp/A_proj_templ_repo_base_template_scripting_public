@@ -3,7 +3,7 @@ use std::{
     env, fs,
     io::Write,
     path::{Path, PathBuf},
-    process::{Command, Output, Stdio},
+    process::{Command, Output, Stdio, id},
     sync::atomic::{AtomicU64, Ordering},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -12,8 +12,8 @@ use crate::constants::{
     GIT_ALLOWED_PROTOCOLS, GIT_AUTHOR_EMAIL, GIT_AUTHOR_NAME, GIT_COMMAND, GIT_FILE_MODE,
     GIT_REMOTE_NAME, GIT_SCRUBBED_ENV,
 };
-use crate::storage::BranchName;
-use crate::storage::{GitRemote, PublishOutcome, Snapshot};
+use crate::git::GitRemote;
+use crate::storage::{BranchName, BranchSyncOutcome, PublishOutcome, Snapshot};
 
 static STORE_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -31,7 +31,7 @@ impl GitStore {
             .map_or(0, |elapsed| elapsed.as_nanos());
         let git_dir = env::temp_dir().join(format!(
             "automation-store-{}-{nanos}-{}",
-            std::process::id(),
+            id(),
             STORE_COUNTER.fetch_add(1, Ordering::Relaxed)
         ));
         Self::create_private_dir(&git_dir).map_err(|error| {
@@ -218,231 +218,6 @@ impl GitStore {
             .collect()
     }
 
-    /// Fetch and verify the immutable branch revisions required for pull
-    /// request analysis.
-    ///
-    /// The repository is the private temporary bare store owned by this
-    /// automation run. No developer worktree or Actions checkout is consulted.
-    pub(crate) fn prepare_analysis(&self, branches: &[(&str, &str)]) -> Result<(), String> {
-        if branches.is_empty() {
-            return Err("Missing pull request branches for Git analysis.".to_string());
-        }
-
-        for (index, (branch, expected)) in branches.iter().enumerate() {
-            Self::check_branch(branch)?;
-            Self::check_commit_id(expected)?;
-
-            let current = self
-                .remote_tip(branch)?
-                .ok_or_else(|| format!("Forge branch '{branch}' no longer exists."))?;
-
-            if current != *expected {
-                return Err(format!(
-                    "Forge branch '{branch}' changed during pull request analysis."
-                ));
-            }
-
-            let local_ref = format!("refs/automation-analysis/{index}");
-            let refspec = format!("+refs/heads/{branch}:{local_ref}");
-
-            self.git(
-                &[
-                    "fetch",
-                    "--quiet",
-                    "--no-tags",
-                    "--no-write-fetch-head",
-                    GIT_REMOTE_NAME,
-                    &refspec,
-                ],
-                &[],
-                None,
-            )?;
-
-            let fetched = Self::text(&self.git(&["rev-parse", &local_ref], &[], None)?)?;
-
-            if fetched != *expected {
-                return Err(format!(
-                    "Fetched forge branch '{branch}' does not match its expected revision."
-                ));
-            }
-        }
-
-        Ok(())
-    }
-
-    /// Return the paths changed by one immutable commit fetched from the forge.
-    pub(crate) fn commit_changed_files(&self, sha: &str) -> Result<Vec<String>, String> {
-        Self::check_commit_id(sha)?;
-
-        let output = self.git(
-            &[
-                "diff-tree",
-                "--root",
-                "--no-commit-id",
-                "--name-only",
-                "--no-renames",
-                "-r",
-                "-z",
-                sha,
-                "--",
-            ],
-            &[],
-            None,
-        )?;
-
-        Self::parse_paths(&output.stdout)
-    }
-
-    /// Return Git numstat output for the pull request range.
-    pub(crate) fn pull_request_numstat(&self, base: &str, head: &str) -> Result<Vec<u8>, String> {
-        Self::check_commit_id(base)?;
-        Self::check_commit_id(head)?;
-
-        if base.len() != head.len() {
-            return Err("Inconsistent Git object identifier lengths.".to_string());
-        }
-
-        if base == head {
-            return Ok(Vec::new());
-        }
-
-        let range = format!("{base}...{head}");
-
-        let output = self.git(
-            &[
-                "diff",
-                "--numstat",
-                "-z",
-                "--find-renames",
-                "--no-ext-diff",
-                "--no-textconv",
-                &range,
-                "--",
-            ],
-            &[],
-            None,
-        )?;
-
-        Ok(output.stdout)
-    }
-
-    pub(crate) fn pull_request_merge_base(&self, base: &str, head: &str) -> Result<String, String> {
-        Self::check_commit_id(base)?;
-        Self::check_commit_id(head)?;
-
-        if base.len() != head.len() {
-            return Err("Inconsistent Git object identifier lengths.".to_string());
-        }
-
-        if base == head {
-            return Ok(base.to_string());
-        }
-
-        let output = self.git(&["merge-base", "--all", base, head], &[], None)?;
-
-        let content = Self::text(&output)?;
-        let mut candidates = content.lines().filter(|line| !line.is_empty());
-
-        let ancestor = candidates
-            .next()
-            .ok_or_else(|| "No common Git ancestor found.".to_string())?;
-
-        if candidates.next().is_some() {
-            return Err(
-                "Multiple Git merge bases prevent reliable component attribution.".to_string(),
-            );
-        }
-
-        Self::check_commit_id(ancestor)?;
-
-        if ancestor.len() != base.len() {
-            return Err("Inconsistent Git merge base identifier length.".to_string());
-        }
-
-        Ok(ancestor.to_string())
-    }
-
-    pub(crate) fn deleted_paths(
-        &self,
-        ancestor: &str,
-        head: &str,
-    ) -> Result<std::collections::BTreeSet<String>, String> {
-        Self::check_commit_id(ancestor)?;
-        Self::check_commit_id(head)?;
-
-        if ancestor.len() != head.len() {
-            return Err("Inconsistent Git object identifier lengths.".to_string());
-        }
-
-        if ancestor == head {
-            return Ok(std::collections::BTreeSet::new());
-        }
-
-        let output = self.git(
-            &[
-                "diff",
-                "--name-only",
-                "--diff-filter=D",
-                "--find-renames",
-                "--no-ext-diff",
-                "--no-textconv",
-                "-z",
-                ancestor,
-                head,
-                "--",
-            ],
-            &[],
-            None,
-        )?;
-
-        Ok(Self::parse_paths(&output.stdout)?.into_iter().collect())
-    }
-
-    pub(crate) fn manifest(
-        &self,
-        revision: &str,
-        manifest_path: &str,
-    ) -> Result<Option<String>, String> {
-        Self::check_commit_id(revision)?;
-
-        if manifest_path.starts_with('/')
-            || manifest_path.contains(['\n', '\r', '\0'])
-            || manifest_path
-                .split('/')
-                .any(|part| matches!(part, "." | ".." | ""))
-            || !matches!(
-                manifest_path.rsplit('/').next(),
-                Some("Cargo.toml" | "package.json")
-            )
-        {
-            return Err("Invalid manifest path.".to_string());
-        }
-
-        let listing = self.git(&["ls-tree", revision, "--", manifest_path], &[], None)?;
-
-        if listing.stdout.is_empty() {
-            return Ok(None);
-        }
-
-        let object = format!("{revision}:{manifest_path}");
-        let blob = self.git(&["cat-file", "blob", &object], &[], None)?;
-
-        String::from_utf8(blob.stdout)
-            .map(Some)
-            .map_err(|error| format!("{object} is not valid UTF-8: {error}"))
-    }
-
-    fn parse_paths(bytes: &[u8]) -> Result<Vec<String>, String> {
-        bytes
-            .split(|byte| *byte == 0)
-            .filter(|value| !value.is_empty())
-            .map(|value| {
-                String::from_utf8(value.to_vec())
-                    .map_err(|error| format!("Invalid Git path encoding: {error}"))
-            })
-            .collect()
-    }
-
     fn fetch_history(&self, revisions: &[&str]) -> Result<(), String> {
         if revisions.is_empty() {
             return Err("Missing Git revisions.".to_string());
@@ -497,9 +272,7 @@ impl GitStore {
         source: &str,
         target: &str,
         sync: &str,
-    ) -> Result<crate::storage::BranchSyncOutcome, String> {
-        use crate::storage::BranchSyncOutcome;
-
+    ) -> Result<BranchSyncOutcome, String> {
         Self::check_branch(source)?;
         Self::check_branch(target)?;
         Self::check_branch(sync)?;

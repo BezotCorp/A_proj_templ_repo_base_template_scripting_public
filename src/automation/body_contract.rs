@@ -2,22 +2,21 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::actions::ActionPlan;
 use crate::automation::{
-    AutomationContext, BreakingScopeResolver, ChangeFootprint, Command, CommandContext,
+    AutomationContext, BreakingScopeResolver, ChangeFootprint, CommandContext,
     PullRequestDescription, ValidationGate,
 };
-use crate::commands::GitFileChange;
+use crate::commands::Command;
 use crate::constants::{
-    FLAG_GH_BASE, FLAG_GH_HEAD, FLAG_GH_WRITE_PR, GITHUB_OUTPUT_BASE_REF, GITHUB_OUTPUT_HEAD_REF,
-    GITHUB_OUTPUT_PR_NUMBER, GITHUB_OUTPUT_SKIP,
+    FLAG_GH_BASE, FLAG_GH_HEAD, FLAG_GH_WORKTREE, FLAG_GH_WRITE_PR, GITHUB_OUTPUT_BASE_REF,
+    GITHUB_OUTPUT_HEAD_REF, GITHUB_OUTPUT_PR_NUMBER, GITHUB_OUTPUT_SKIP,
 };
 use crate::defaults::{
-    BODY_CONTRACT_HELP, GENERATE_PR_DESCRIPTION, GUARD_PR_BODY_CONTRACT, MERGE_PR_PREFIX,
-    NO_CHANGED_FILES, NO_KEY_CHANGES, PR_BODY_MISMATCH, RESOLVE_PR_BODY_CONTEXT,
+    BODY_CONTRACT_HELP, DEFAULT_WORKTREE, GENERATE_PR_DESCRIPTION, GUARD_PR_BODY_CONTRACT,
+    MERGE_PR_PREFIX, NO_CHANGED_FILES, NO_KEY_CHANGES, PR_BODY_MISMATCH, RESOLVE_PR_BODY_CONTEXT,
 };
 use crate::directives::DirectiveReport;
-use crate::forges::{ForgeConfig, GithubOutput};
+use crate::forges::GithubOutput;
 use crate::records::{CommitRecord, PullRequestRecord};
-use crate::storage::GitStore;
 
 pub(crate) struct BodyContract<'a> {
     context: &'a CommandContext,
@@ -180,27 +179,23 @@ impl BodyContract<'_> {
         let base_ref = description.base_branch();
         let head_ref = description.head_branch();
 
-        let args = self.context.args();
-        let repo = args.resolve_repo()?;
-        let configuration = ForgeConfig::from_args(args)?;
-        let forge = configuration.connect().map_err(|error| error.to_string())?;
-        let remote = forge
-            .git_remote(&repo)
-            .map_err(|error| format!("Failed to resolve forge Git remote: {error}"))?;
-        let store = GitStore::open(remote)?;
+        let worktree = self
+            .context
+            .args()
+            .extract_flag_value(FLAG_GH_WORKTREE)
+            .unwrap_or_else(|_| DEFAULT_WORKTREE.to_string());
 
-        store.prepare_analysis(&[
-            (base_ref, description.base_sha()),
-            (head_ref, description.head_sha()),
-        ])?;
-
-        let validation_gate = ValidationGate::render(description.commits(), &store)?;
+        let validation_gate =
+            ValidationGate::render(description.commits(), self.context.git(), &worktree)?;
 
         let issue_outcomes = description.directives().render_outcomes();
         let key_changes = Self::render_key_changes(description.commits())?;
 
-        let (footprint, compact_footprint) =
-            self.render_change_footprint(&store, description.base_sha(), description.head_sha())?;
+        let (footprint, compact_footprint) = self.render_change_footprint(
+            &worktree,
+            description.base_sha(),
+            description.head_sha(),
+        )?;
 
         let required = format!(
             "### Description\n\nThis pull request merges the `{head_ref}` branch into `{base_ref}` and summarizes resolved issues and notable changes.\n\n{validation_gate}\n\n### Issue Outcomes\n\n{issue_outcomes}"
@@ -295,23 +290,24 @@ impl BodyContract<'_> {
 
     fn render_change_footprint(
         &self,
-        store: &GitStore,
+        worktree: &str,
         base_sha: &str,
         head_sha: &str,
     ) -> Result<(String, String), String> {
-        let numstat = store.pull_request_numstat(base_sha, head_sha)?;
-        let changes = GitFileChange::parse_all(&numstat)?;
+        let git = self.context.git();
+
+        let changes = git.pull_request_changes(worktree, base_sha, head_sha)?;
 
         if changes.is_empty() {
             return Ok((NO_CHANGED_FILES.to_string(), NO_CHANGED_FILES.to_string()));
         }
 
         let directories = ChangeFootprint::directories(&changes);
-        let mut resolver = BreakingScopeResolver::new(store);
+        let mut resolver = BreakingScopeResolver::new(git, worktree);
 
         let footprint = if ChangeFootprint::needs_previous_revision(&changes) {
-            let ancestor = store.pull_request_merge_base(base_sha, head_sha)?;
-            let deleted = store.deleted_paths(&ancestor, head_sha)?;
+            let ancestor = git.pull_request_merge_base(worktree, base_sha, head_sha)?;
+            let deleted = git.deleted_paths(worktree, &ancestor, head_sha)?;
 
             let previous_directories = ChangeFootprint::previous_directories(&changes, &deleted);
 

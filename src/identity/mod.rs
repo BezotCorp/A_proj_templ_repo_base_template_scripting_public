@@ -1,7 +1,5 @@
 mod external_account;
 mod external_user_id;
-mod gitea_file;
-mod github_file;
 mod identity_registry;
 mod identity_resolver;
 mod identity_store;
@@ -18,8 +16,6 @@ mod tests;
 
 pub(crate) use self::external_account::ExternalAccount;
 pub(crate) use self::external_user_id::ExternalUserId;
-pub(crate) use self::gitea_file::GiteaFile;
-pub(crate) use self::github_file::GithubFile;
 pub(crate) use self::identity_registry::IdentityRegistry;
 pub(crate) use self::identity_resolver::IdentityResolver;
 pub(crate) use self::identity_store::IdentityStore;

@@ -1,4 +1,5 @@
-use crate::automation::{Command, CommandContext, CreatePullRequest, SyncBranches, SyncOutput};
+use crate::automation::{CommandContext, CreatePullRequest, SyncBranches, SyncOutput};
+use crate::commands::Command;
 use crate::defaults::{
     AUTOMATED_PULL_REQUEST_LABEL, SYNC_AUTOMATION_LABEL, SYNC_PULL_REQUEST_HELP,
 };

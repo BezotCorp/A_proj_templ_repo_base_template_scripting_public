@@ -1,6 +1,7 @@
 use crate::constants::{GITHUB_WEB_URL, IDENTITY_SCHEMA_VERSION};
+use crate::forges::GithubFile;
 use crate::format::BaseUrl;
-use crate::identity::{ExternalUserId, GithubFile, InternalUserId};
+use crate::identity::{ExternalUserId, InternalUserId};
 
 fn parse(content: &str) -> GithubFile {
     ron::de::from_str(content).expect("valid github.ron")

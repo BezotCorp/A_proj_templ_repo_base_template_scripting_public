@@ -1,8 +1,6 @@
 use crate::actions::ActionExecutor;
-use crate::cli::CommandArgs;
-use crate::forges::{
-    Forge, ForgeConfigResolver, ForgeError, ForgeKind, GiteaForge, GithubApi, GithubForge,
-};
+use crate::commands::CommandArgs;
+use crate::forges::{Forge, ForgeConfigResolver, ForgeError, ForgeKind, GiteaForge, GithubForge};
 use crate::format::BaseUrl;
 
 /// Which forge hosts the project being collected, where, and how to authenticate.
@@ -39,7 +37,12 @@ impl ForgeConfig {
     /// Select the mutation executor for the configured forge.
     pub(crate) fn action_executor(&self) -> Result<Box<dyn ActionExecutor>, String> {
         match self.kind() {
-            ForgeKind::Github => Ok(Box::new(GithubApi::new(self)?)),
+            ForgeKind::Github => {
+                let forge = GithubForge::new(self)
+                    .map_err(|error| format!("Failed to initialize GitHub: {error}"))?;
+
+                Ok(Box::new(forge))
+            }
             ForgeKind::Gitea => {
                 let forge = GiteaForge::new(self)
                     .map_err(|error| format!("Failed to initialize Gitea: {error}"))?;

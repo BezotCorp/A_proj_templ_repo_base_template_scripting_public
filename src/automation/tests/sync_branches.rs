@@ -1,5 +1,5 @@
 use crate::automation::SyncBranches;
-use crate::cli::CommandArgs;
+use crate::commands::CommandArgs;
 
 fn branches(source: &str, target: &str, sync: &str) -> Result<SyncBranches, String> {
     SyncBranches::new(source.to_string(), target.to_string(), sync.to_string())

@@ -1,4 +1,5 @@
-use crate::automation::{Command, CommandContext, IssueLifecycle};
+use crate::automation::{CommandContext, IssueLifecycle};
+use crate::commands::Command;
 use crate::defaults::ISSUE_REOPEN_ON_DEV_HELP;
 
 pub(crate) struct IssueReopenOnDev<'a> {

@@ -1,4 +1,4 @@
-use crate::cli::CommandArgs;
+use crate::commands::CommandArgs;
 use crate::constants::{FLAG_SOURCE_BRANCH, FLAG_SYNC_BRANCH, FLAG_TARGET_BRANCH};
 use crate::defaults::{
     AUTOMATION_BRANCH, DEFAULT_BRANCH, DEFAULT_DEVELOPMENT_BRANCH, SYNC_MAIN_INTO_DEV,
